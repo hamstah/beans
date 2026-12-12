@@ -1311,6 +1311,31 @@ func TestHandleChanges_ArchivedBeforeRenameEvent(t *testing.T) {
 	}
 }
 
+func TestStoredETagUsesOriginalFile(t *testing.T) {
+	core, dir := setupTestCore(t)
+	path := filepath.Join(dir, "short.md")
+	if err := os.WriteFile(path, []byte("---\ntitle: Short\nstatus: todo\n---\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.Load(); err != nil {
+		t.Fatal(err)
+	}
+	version, err := core.StoredETag("short")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := core.Get("short")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := core.Update(b, &version); err != nil {
+		t.Fatalf("defaulted metadata caused a spurious conflict: %v", err)
+	}
+	if err := core.Update(b, &version); err == nil {
+		t.Fatal("expected conflict after rewriting file")
+	}
+}
+
 func TestArchiveIdempotent(t *testing.T) {
 	core, _ := setupTestCore(t)
 

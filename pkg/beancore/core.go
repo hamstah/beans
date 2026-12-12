@@ -531,6 +531,31 @@ func (c *Core) Create(b *bean.Bean, opts ...UpdateOption) error {
 	return nil
 }
 
+// StoredETag returns the version checked by Update. Loaded beans can include
+// defaults not present in the file, so re-rendering them isn't equivalent.
+func (c *Core) StoredETag(id string) (string, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	b, _, err := c.findBeanLocked(id)
+	if err != nil {
+		return "", err
+	}
+	return c.storedETagLocked(b)
+}
+
+func (c *Core) storedETagLocked(b *bean.Bean) (string, error) {
+	if b.Path == "" || c.dirty[b.ID] {
+		return b.ETag(), nil
+	}
+	content, err := os.ReadFile(filepath.Join(c.root, b.Path))
+	if err != nil {
+		return "", err
+	}
+	h := fnv.New64a()
+	h.Write(content)
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // Update modifies an existing bean.
 // If ifMatch is provided, validates the current version's etag matches before updating.
 // By default, persists to disk. Use WithPersist(false) to only update runtime state.
@@ -557,28 +582,11 @@ func (c *Core) Update(b *bean.Bean, ifMatch *string, opts ...UpdateOption) error
 	}
 
 	if ifMatch != nil && *ifMatch != "" {
-		// Calculate etag from the on-disk version by reading the stored bean's path
-		// This is necessary because the in-memory bean may have already been modified
-		// (Go uses pointers, so modifying the bean passed to Update also modifies c.beans[id])
-		var currentETag string
-		if storedBean.Path != "" && !c.dirty[b.ID] {
-			// Read current file from disk to calculate etag
-			diskPath := filepath.Join(c.root, storedBean.Path)
-			content, err := os.ReadFile(diskPath)
-			if err != nil {
-				// If file doesn't exist yet, fall back to stored bean's etag
-				currentETag = storedBean.ETag()
-			} else {
-				// Calculate etag from on-disk content
-				h := fnv.New64a()
-				h.Write(content)
-				currentETag = hex.EncodeToString(h.Sum(nil))
-			}
-		} else {
-			// No path yet or bean is dirty (not on disk), use in-memory etag
+		currentETag, err := c.storedETagLocked(storedBean)
+		if err != nil {
+			// Preserve the in-memory fallback for missing files.
 			currentETag = storedBean.ETag()
 		}
-
 		if currentETag != *ifMatch {
 			return &ETagMismatchError{
 				Provided: *ifMatch,
