@@ -141,6 +141,31 @@ func TestPlanningModesAndFilters(t *testing.T) {
 	}
 }
 
+func TestSelectionSpansColoredFields(t *testing.T) {
+	// Supply colored fields even when the test runner has no terminal.
+	for _, tc := range []struct {
+		name, line string
+		board      bool
+	}{
+		{"tree", "\x1b[90m└─\x1b[0m\x1b[35mchild\x1b[0m  \x1b[34mtask\x1b[0m  Fix layout", false},
+		{"board", "\x1b[33m!\x1b[0m child · \x1b[34mtask\x1b[0m", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			styles := laneDelegate(tc.board, true, 48, 12).Styles
+			selected, normal := styles.SelectedTitle, styles.NormalTitle
+			if tc.board {
+				selected, normal = styles.SelectedDesc, styles.NormalDesc
+			}
+			if row := selected.Render(tc.line); !strings.Contains(row, ansi.Strip(tc.line)) {
+				t.Errorf("selection interrupted by field styles: %q", row)
+			}
+			if row := normal.Render(tc.line); !strings.Contains(row, tc.line) {
+				t.Errorf("unselected fields lost their colors: %q", row)
+			}
+		})
+	}
+}
+
 func TestPlanningPanelsAlign(t *testing.T) {
 	a := planningApp(t, &bean.Bean{ID: "one", Title: "Alpha", Body: strings.Repeat("long line\n\n", 40)})
 	for _, height := range []int{24, 11} {

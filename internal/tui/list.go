@@ -354,7 +354,9 @@ func laneDelegate(board, active bool, width, height int) list.DefaultDelegate {
 	d.Styles.SelectedTitle = d.Styles.NormalTitle
 	d.Styles.SelectedDesc = d.Styles.NormalDesc
 	if active {
-		s := lipgloss.NewStyle().Border(lipgloss.ThickBorder(), false, false, false, true).
+		// Nested field colors end with an ANSI reset that also clears the row background.
+		s := lipgloss.NewStyle().Transform(ansi.Strip).
+			Border(lipgloss.ThickBorder(), false, false, false, true).
 			BorderForeground(accent).PaddingLeft(1).Width(width - 1).Background(selection)
 		d.Styles.SelectedTitle = s.Foreground(ink).Bold(true)
 		d.Styles.SelectedDesc = s.Foreground(accent)
