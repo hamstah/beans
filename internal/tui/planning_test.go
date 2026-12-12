@@ -1,0 +1,112 @@
+package tui
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/hmans/beans/pkg/bean"
+	"github.com/hmans/beans/pkg/beancore"
+	"github.com/hmans/beans/pkg/config"
+)
+
+func planningApp(t *testing.T, beans ...*bean.Bean) *App {
+	t.Helper()
+	cfg := config.Default()
+	cfg.Beans.RequireIfMatch = true
+	core := beancore.New(t.TempDir(), cfg)
+	for _, b := range beans {
+		if b.Status == "" {
+			b.Status = "todo"
+		}
+		if b.Type == "" {
+			b.Type = "task"
+		}
+		if err := core.Create(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := New(core, cfg)
+	a.Init()
+	a.Update(tea.WindowSizeMsg{Width: 132, Height: 22})
+	return a
+}
+
+func pressKeys(a *App, keys ...string) {
+	for _, key := range keys {
+		msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+		switch key {
+		case "enter":
+			msg.Type = tea.KeyEnter
+		case "tab":
+			msg.Type = tea.KeyTab
+		case "esc":
+			msg.Type = tea.KeyEsc
+		case "ctrl+a":
+			msg.Type = tea.KeyCtrlA
+		case "ctrl+s":
+			msg.Type = tea.KeyCtrlS
+		case " ":
+			msg.Type = tea.KeySpace
+		}
+		_, cmd := a.Update(msg)
+		// Only consume action messages, not asynchronous input blink timers.
+		if cmd != nil && (key == "ctrl+s" || key == "enter" || key == "esc") {
+			a.Update(cmd())
+		}
+	}
+}
+
+func TestPlanningModesAndFilters(t *testing.T) {
+	a := planningApp(t, &bean.Bean{ID: "root", Title: "Platform", Type: "epic"}, &bean.Bean{ID: "child", Title: "Keyboard", Type: "bug", Parent: "root", Tags: []string{"quick-fix"}, Status: "in-progress"}, &bean.Bean{ID: "draft", Title: "Sketch", Status: "draft"}, &bean.Bean{ID: "done", Title: "Shipped", Status: "completed"})
+	pressKeys(a, "2")
+	if len(a.list.lanes[0].rows) != 2 || !strings.Contains(a.View(), "Todo (1)") || !strings.Contains(a.View(), "Draft (1)") || strings.Contains(a.View(), "Shipped") {
+		t.Fatal(a.View())
+	}
+	for _, term := range []string{"BUG", "In-PROGRESS", "quick", "child", "keyboard"} {
+		pressKeys(a, "/", term, "enter")
+		rows := a.list.lanes[0].rows
+		if len(rows) != 2 || rows[0].Matched || !rows[1].Matched || len(a.list.lanes[1].rows) != 0 {
+			t.Fatalf("%s: %s", term, a.View())
+		}
+		pressKeys(a, "esc")
+	}
+	pressKeys(a, "/", "quick", "enter", "3")
+	if a.list.currentID() != "child" || len(a.list.lanes[0].rows) > 0 {
+		t.Fatal(a.View())
+	}
+}
+
+func TestFormAndEditorFailures(t *testing.T) {
+	a := planningApp(t, &bean.Bean{ID: "one", Title: "Original"})
+	pressKeys(a, "c", "ctrl+s")
+	if a.state != viewForm || a.form.err == nil {
+		t.Fatal("invalid form dismissed")
+	}
+	pressKeys(a, "Question?", "ctrl+s")
+	if len(a.list.all) != 2 || a.list.current().Title != "Question?" {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "E", " extra")
+	b := a.list.current()
+	if err := os.WriteFile(filepath.Join(a.core.Root(), b.Path), []byte("---\ntitle: External\nstatus: todo\n---\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	pressKeys(a, "ctrl+s")
+	if a.state != viewForm || !strings.Contains(a.View(), "Conflict") || !strings.Contains(a.View(), "extra") {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "esc")
+	a.Update(editorFinishedMsg{err: errors.New("exit status 1")})
+	if !strings.Contains(a.View(), "editor: exit status 1") {
+		t.Fatal(a.View())
+	}
+	a.Update(statusSelectedMsg{beanIDs: []string{"missing", "one"}, status: "completed"})
+	updated, err := a.core.Get("one")
+	if err != nil || updated.Status != "completed" || !strings.Contains(a.View(), "Error: missing") {
+		t.Fatal(a.View())
+	}
+}

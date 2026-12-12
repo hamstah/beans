@@ -3,613 +3,366 @@ package tui
 import (
 	"context"
 	"fmt"
-	"io"
+	"path/filepath"
+	"slices"
+	"strings"
 
-	"github.com/charmbracelet/bubbles/list"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/config"
-	"github.com/hmans/beans/pkg/beangraph"
-	"github.com/hmans/beans/pkg/beangraph/model"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
+	"github.com/hmans/beans/pkg/bean"
+	"github.com/hmans/beans/pkg/beancore"
+	"github.com/hmans/beans/pkg/beangraph"
+	"github.com/hmans/beans/pkg/config"
 )
 
-// beanItem wraps a Bean to implement list.Item, with tree context
-type beanItem struct {
-	bean            *bean.Bean
-	cfg             *config.Config
-	treePrefix      string // tree prefix for rendering (e.g., "├─" or "  └─")
-	matched         bool   // true if bean matched filter (vs. ancestor shown for context)
-	implicitStatus string // implicit terminal status from an ancestor, if any
+type planningMode int
+
+const (
+	treeMode planningMode = iota
+	backlogMode
+	boardMode
+	modeCount
+)
+
+var modeNames = [modeCount]string{"Tree", "Backlog", "Board"}
+var laneStatuses = [modeCount][]string{{""}, {"todo", "draft"}, {"todo", "in-progress", "completed"}}
+
+type lane struct {
+	rows    []ui.FlatItem
+	cursor  int
+	roots   int
+	idWidth int
+	hasTags bool
 }
 
-func (i beanItem) Title() string       { return i.bean.Title }
-func (i beanItem) Description() string { return i.bean.ID + " · " + i.bean.Status }
-func (i beanItem) FilterValue() string { return i.bean.Title + " " + i.bean.ID }
-
-// itemDelegate handles rendering of list items
-type itemDelegate struct {
-	cfg           *config.Config
-	hasTags       bool
-	width         int
-	cols          ui.ResponsiveColumns // cached responsive columns
-	idColWidth    int                  // ID column width (accounts for tree prefix)
-	selectedBeans *map[string]bool     // pointer to marked beans for multi-select
-}
-
-func newItemDelegate(cfg *config.Config) itemDelegate {
-	return itemDelegate{cfg: cfg, hasTags: false, width: 0}
-}
-
-func (d itemDelegate) Height() int                             { return 1 }
-func (d itemDelegate) Spacing() int                            { return 0 }
-func (d itemDelegate) Update(_ tea.Msg, _ *list.Model) tea.Cmd { return nil }
-
-func (d itemDelegate) Render(w io.Writer, m list.Model, index int, listItem list.Item) {
-	item, ok := listItem.(beanItem)
-	if !ok {
-		return
-	}
-
-	// Get colors from config
-	colors := d.cfg.GetBeanColors(item.bean.Status, item.bean.Type, item.bean.Priority)
-
-	// Calculate max title width using responsive columns
-	idWidth := d.cols.ID
-	if d.idColWidth > 0 {
-		idWidth = d.idColWidth
-	}
-	baseWidth := idWidth + d.cols.Status + d.cols.Type + 4 // 4 for cursor + padding
-	if d.cols.ShowTags {
-		baseWidth += d.cols.Tags
-	}
-	maxTitleWidth := max(0, m.Width()-baseWidth)
-
-	// Check if bean is marked for multi-select
-	var isMarked bool
-	if d.selectedBeans != nil {
-		isMarked = (*d.selectedBeans)[item.bean.ID]
-	}
-
-	str := ui.RenderBeanRow(
-		item.bean.ID,
-		item.bean.Status,
-		item.bean.Type,
-		item.bean.Title,
-		ui.BeanRowConfig{
-			StatusColor:     colors.StatusColor,
-			TypeColor:       colors.TypeColor,
-			PriorityColor:   colors.PriorityColor,
-			Priority:        item.bean.Priority,
-			IsArchive:       colors.IsArchive,
-			MaxTitleWidth:   maxTitleWidth,
-			ShowCursor:      true,
-			IsSelected:      index == m.Index(),
-			IsMarked:        isMarked,
-			Tags:            item.bean.Tags,
-			ShowTags:        d.cols.ShowTags,
-			TagsColWidth:    d.cols.Tags,
-			MaxTags:         d.cols.MaxTags,
-			TreePrefix:      item.treePrefix,
-			Dimmed:          !item.matched,
-			IDColWidth:      d.idColWidth,
-			UseFullNames:    d.cols.UseFullTypeStatus,
-			ImplicitStatus: item.implicitStatus,
-		},
-	)
-
-	fmt.Fprint(w, str)
-}
-
-// listModel is the model for the bean list view
 type listModel struct {
-	list     list.Model
-	resolver *beangraph.CoreResolver
-	config   *config.Config
-	width    int
-	height   int
-	err      error
-
-	// Responsive column state
-	hasTags    bool                 // whether any beans have tags
-	cols       ui.ResponsiveColumns // calculated responsive columns
-	idColWidth int                  // ID column width (accounts for tree depth)
-
-	// Active filters
-	tagFilter string // if set, only show beans with this tag
-
-	// Multi-select state
-	selectedBeans map[string]bool // IDs of beans marked for multi-edit
-
-	// Status message to display in footer
+	resolver      *beangraph.CoreResolver
+	config        *config.Config
+	all           []*bean.Bean
+	mode          planningMode
+	lanes         []lane
+	column        int
+	selectedBeans map[string]bool
+	showArchived  bool
+	tagFilter     string
+	filter        textinput.Model
+	beforeFilter  string
 	statusMessage string
 }
 
 func newListModel(resolver *beangraph.CoreResolver, cfg *config.Config) listModel {
-	selectedBeans := make(map[string]bool)
-	delegate := itemDelegate{cfg: cfg, selectedBeans: &selectedBeans}
-
-	l := list.New([]list.Item{}, delegate, 0, 0)
-	l.Title = "Beans"
-	l.SetShowStatusBar(false)
-	l.SetFilteringEnabled(true)
-	l.SetShowHelp(false)
-	l.Styles.Title = listTitleStyle
-	l.Styles.TitleBar = lipgloss.NewStyle().Padding(0, 0, 1, 1)
-	l.Styles.FilterPrompt = lipgloss.NewStyle().Foreground(ui.ColorPrimary)
-	l.Styles.FilterCursor = lipgloss.NewStyle().Foreground(ui.ColorPrimary)
-
-	return listModel{
-		list:          l,
-		resolver:      resolver,
-		config:        cfg,
-		selectedBeans: selectedBeans,
-	}
+	filter := textinput.New()
+	filter.Prompt = "/ "
+	filter.Placeholder = "Title, ID, type, status or tag"
+	filter.PromptStyle = listTitleStyle
+	return listModel{resolver: resolver, config: cfg, selectedBeans: make(map[string]bool), filter: filter}
 }
 
-// beansLoadedMsg is sent when beans are loaded
-type beansLoadedMsg struct {
-	items      []ui.FlatItem // flattened tree items
-	idColWidth int           // calculated ID column width for tree
+func isArchived(b *bean.Bean) bool {
+	return strings.HasPrefix(filepath.ToSlash(b.Path), beancore.ArchiveDir+"/")
 }
 
-// errMsg is sent when an error occurs
-type errMsg struct {
-	err error
+func (m *listModel) current() *bean.Bean {
+	if len(m.lanes) == 0 {
+		return nil
+	}
+	l := &m.lanes[m.column]
+	if len(l.rows) == 0 {
+		return nil
+	}
+	return l.rows[l.cursor].Bean
 }
 
-// selectBeanMsg is sent when a bean is selected
-type selectBeanMsg struct {
-	bean *bean.Bean
+func (m *listModel) currentID() string {
+	if b := m.current(); b != nil {
+		return b.ID
+	}
+	return ""
 }
 
-func (m listModel) Init() tea.Cmd {
-	return m.loadBeans
-}
+func (m *listModel) filtered() bool { return m.tagFilter != "" || m.filter.Value() != "" }
 
-func (m listModel) loadBeans() tea.Msg {
-	// Build filter if tag filter is set
-	var filter *model.BeanFilter
-	if m.tagFilter != "" {
-		filter = &model.BeanFilter{Tags: []string{m.tagFilter}}
+func matchesText(b *bean.Bean, query string) bool {
+	if query == "" {
+		return true
 	}
-
-	// Query filtered beans
-	filteredBeans, err := m.resolver.Beans(context.Background(), filter)
-	if err != nil {
-		return errMsg{err}
-	}
-
-	// Query all beans for tree context (ancestors)
-	allBeans, err := m.resolver.Beans(context.Background(), nil)
-	if err != nil {
-		return errMsg{err}
-	}
-
-	// Sort function for tree building
-	sortFn := func(beans []*bean.Bean) {
-		bean.SortByStatusPriorityAndType(beans, m.config.StatusNames(), m.config.PriorityNames(), m.config.TypeNames())
-	}
-
-	// Pre-compute implicit statuses for all beans
-	implicitStatuses := make(map[string]string, len(allBeans))
-	for _, b := range allBeans {
-		if status, _ := m.resolver.Core.ImplicitStatus(b.ID); status != "" {
-			implicitStatuses[b.ID] = status
+	for _, field := range []string{b.Title, b.ID, b.Status, b.Type} {
+		if strings.Contains(strings.ToLower(field), query) {
+			return true
 		}
 	}
-
-	// Build tree and flatten it
-	tree := ui.BuildTree(filteredBeans, allBeans, sortFn, implicitStatuses)
-	items := ui.FlattenTree(tree)
-
-	// Calculate ID column width based on max ID length and tree depth
-	maxIDLen := 0
-	for _, b := range allBeans {
-		if len(b.ID) > maxIDLen {
-			maxIDLen = len(b.ID)
+	for _, tag := range b.Tags {
+		if strings.Contains(strings.ToLower(tag), query) {
+			return true
 		}
 	}
-	maxDepth := ui.MaxTreeDepth(items)
-	// ID column = base ID width + tree indent (3 chars per depth level)
-	idColWidth := maxIDLen + 2 // base padding
-	if maxDepth > 0 {
-		idColWidth += maxDepth * 3 // 3 chars per depth level (├─ + space)
+	return false
+}
+
+// Reload only on store changes. Typing in the filter uses the same sorted snapshot.
+func (m *listModel) reload(id string) error {
+	beans, err := m.resolver.Beans(context.Background(), nil)
+	if err != nil {
+		return err
 	}
-
-	return beansLoadedMsg{items: items, idColWidth: idColWidth}
+	m.all = beans
+	m.rebuild(id)
+	return nil
 }
 
-// setTagFilter sets the tag filter
-func (m *listModel) setTagFilter(tag string) {
-	m.tagFilter = tag
+func (m *listModel) rebuild(id string) {
+	statuses := laneStatuses[m.mode]
+	prev := m.lanes
+	m.lanes = make([]lane, len(statuses))
+	m.column = min(m.column, len(statuses)-1)
+	query := strings.ToLower(strings.TrimSpace(m.filter.Value()))
+	var visible, matched []*bean.Bean
+	for _, b := range m.all {
+		if !m.showArchived && isArchived(b) {
+			continue
+		}
+		match := (m.tagFilter == "" || b.HasTag(m.tagFilter)) && matchesText(b, query)
+		if m.mode == boardMode {
+			if i := slices.Index(statuses, b.Status); i >= 0 && match {
+				m.lanes[i].rows = append(m.lanes[i].rows, ui.FlatItem{Bean: b, Matched: true})
+			}
+			continue
+		}
+		visible = append(visible, b)
+		if match {
+			matched = append(matched, b)
+		}
+	}
+	if m.mode != boardMode {
+		sortBeans := func(group []*bean.Bean) {
+			if len(group) > 1 {
+				bean.SortByStatusPriorityAndType(group, m.config.StatusNames(), m.config.PriorityNames(), m.config.TypeNames())
+			}
+		}
+		roots := ui.BuildTree(matched, visible, sortBeans, nil)
+		for i, status := range statuses {
+			group := roots
+			if m.mode == backlogMode {
+				group = nil
+				for _, node := range roots {
+					if node.Bean.Status == status {
+						group = append(group, node)
+					}
+				}
+			}
+			m.lanes[i].roots = len(group)
+			m.lanes[i].rows = ui.FlattenTree(group)
+		}
+	}
+	var marked map[string]bool
+	if len(m.selectedBeans) > 0 {
+		marked = make(map[string]bool)
+	}
+	for i := range m.lanes {
+		l := &m.lanes[i]
+		if i < len(prev) {
+			l.cursor = min(prev[i].cursor, max(0, len(l.rows)-1))
+		}
+		for j := range l.rows {
+			row := &l.rows[j]
+			b := row.Bean
+			if b.ID == id {
+				m.column, l.cursor = i, j
+			}
+			if m.selectedBeans[b.ID] {
+				marked[b.ID] = true
+			}
+			if b.Parent != "" && m.mode != boardMode {
+				row.ImplicitStatus, _ = m.resolver.Core.ImplicitStatus(b.ID)
+			}
+			l.idWidth = max(l.idWidth, len(b.ID)+row.Depth*3+1)
+			l.hasTags = l.hasTags || len(b.Tags) > 0
+		}
+	}
+	if marked != nil {
+		m.selectedBeans = marked
+	}
+	if m.current() == nil {
+		for i := range m.lanes {
+			if len(m.lanes[i].rows) != 0 {
+				m.column = i
+				break
+			}
+		}
+	}
 }
 
-// clearFilter clears all active filters
-func (m *listModel) clearFilter() {
-	m.tagFilter = ""
-}
-
-// hasActiveFilter returns true if any filter is active
-func (m *listModel) hasActiveFilter() bool {
-	return m.tagFilter != ""
-}
-
-func (m listModel) Update(msg tea.Msg) (listModel, tea.Cmd) {
+func (m *listModel) updateFilter(msg tea.Msg) tea.Cmd {
+	old := m.filter.Value()
 	var cmd tea.Cmd
-	var cmds []tea.Cmd
-
-	// Track cursor position before update
-	prevIndex := m.list.Index()
-
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		// Reserve space for border and footer
-		m.list.SetSize(msg.Width-2, msg.Height-4)
-		// Recalculate responsive columns
-		m.cols = ui.CalculateResponsiveColumns(msg.Width, m.hasTags)
-		m.updateDelegate()
-
-	case beansLoadedMsg:
-		items := make([]list.Item, len(msg.items))
-		// Check if any beans have tags
-		m.hasTags = false
-		for i, flatItem := range msg.items {
-			items[i] = beanItem{
-				bean:            flatItem.Bean,
-				cfg:             m.config,
-				treePrefix:      flatItem.TreePrefix,
-				matched:         flatItem.Matched,
-				implicitStatus: flatItem.ImplicitStatus,
-			}
-			if len(flatItem.Bean.Tags) > 0 {
-				m.hasTags = true
-			}
+	if key, ok := msg.(tea.KeyMsg); ok && (key.Type == tea.KeyEnter || key.Type == tea.KeyEsc) {
+		if key.Type == tea.KeyEsc {
+			m.filter.SetValue(m.beforeFilter)
 		}
-		m.list.SetItems(items)
-		m.idColWidth = msg.idColWidth
-		// Calculate responsive columns based on hasTags and width
-		m.cols = ui.CalculateResponsiveColumns(m.width, m.hasTags)
-		m.updateDelegate()
-		return m, nil
-
-	case errMsg:
-		m.err = msg.err
-		return m, nil
-
-	case tea.KeyMsg:
-		if m.list.FilterState() != list.Filtering {
-			switch msg.String() {
-			case " ":
-				// Toggle selection for multi-select, then move to next item
-				if item, ok := m.list.SelectedItem().(beanItem); ok {
-					if m.selectedBeans[item.bean.ID] {
-						delete(m.selectedBeans, item.bean.ID)
-					} else {
-						m.selectedBeans[item.bean.ID] = true
-					}
-					m.list.CursorDown()
-				}
-				return m, nil
-			case "enter":
-				if item, ok := m.list.SelectedItem().(beanItem); ok {
-					return m, func() tea.Msg {
-						return selectBeanMsg{bean: item.bean}
-					}
-				}
-			case "p":
-				// Open parent picker for selected bean(s)
-				if len(m.selectedBeans) > 0 {
-					// Multi-select mode
-					ids := make([]string, 0, len(m.selectedBeans))
-					types := make([]string, 0, len(m.selectedBeans))
-					for id := range m.selectedBeans {
-						ids = append(ids, id)
-						// Find the bean to get its type
-						for _, item := range m.list.Items() {
-							if bi, ok := item.(beanItem); ok && bi.bean.ID == id {
-								types = append(types, bi.bean.Type)
-								break
-							}
-						}
-					}
-					return m, func() tea.Msg {
-						return openParentPickerMsg{
-							beanIDs:   ids,
-							beanTitle: fmt.Sprintf("%d selected beans", len(ids)),
-							beanTypes: types,
-						}
-					}
-				} else if item, ok := m.list.SelectedItem().(beanItem); ok {
-					return m, func() tea.Msg {
-						return openParentPickerMsg{
-							beanIDs:       []string{item.bean.ID},
-							beanTitle:     item.bean.Title,
-							beanTypes:     []string{item.bean.Type},
-							currentParent: item.bean.Parent,
-						}
-					}
-				}
-			case "s":
-				// Open status picker for selected bean(s)
-				if len(m.selectedBeans) > 0 {
-					// Multi-select mode
-					ids := make([]string, 0, len(m.selectedBeans))
-					for id := range m.selectedBeans {
-						ids = append(ids, id)
-					}
-					return m, func() tea.Msg {
-						return openStatusPickerMsg{
-							beanIDs:   ids,
-							beanTitle: fmt.Sprintf("%d selected beans", len(ids)),
-						}
-					}
-				} else if item, ok := m.list.SelectedItem().(beanItem); ok {
-					return m, func() tea.Msg {
-						return openStatusPickerMsg{
-							beanIDs:       []string{item.bean.ID},
-							beanTitle:     item.bean.Title,
-							currentStatus: item.bean.Status,
-						}
-					}
-				}
-			case "t":
-				// Open type picker for selected bean(s)
-				if len(m.selectedBeans) > 0 {
-					// Multi-select mode
-					ids := make([]string, 0, len(m.selectedBeans))
-					for id := range m.selectedBeans {
-						ids = append(ids, id)
-					}
-					return m, func() tea.Msg {
-						return openTypePickerMsg{
-							beanIDs:   ids,
-							beanTitle: fmt.Sprintf("%d selected beans", len(ids)),
-						}
-					}
-				} else if item, ok := m.list.SelectedItem().(beanItem); ok {
-					return m, func() tea.Msg {
-						return openTypePickerMsg{
-							beanIDs:     []string{item.bean.ID},
-							beanTitle:   item.bean.Title,
-							currentType: item.bean.Type,
-						}
-					}
-				}
-			case "P":
-				// Open priority picker for selected bean(s)
-				if len(m.selectedBeans) > 0 {
-					// Multi-select mode
-					ids := make([]string, 0, len(m.selectedBeans))
-					for id := range m.selectedBeans {
-						ids = append(ids, id)
-					}
-					return m, func() tea.Msg {
-						return openPriorityPickerMsg{
-							beanIDs:   ids,
-							beanTitle: fmt.Sprintf("%d selected beans", len(ids)),
-						}
-					}
-				} else if item, ok := m.list.SelectedItem().(beanItem); ok {
-					return m, func() tea.Msg {
-						return openPriorityPickerMsg{
-							beanIDs:         []string{item.bean.ID},
-							beanTitle:       item.bean.Title,
-							currentPriority: item.bean.Priority,
-						}
-					}
-				}
-			case "b":
-				// Open blocking picker for selected bean
-				if item, ok := m.list.SelectedItem().(beanItem); ok {
-					return m, func() tea.Msg {
-						return openBlockingPickerMsg{
-							beanID:          item.bean.ID,
-							beanTitle:       item.bean.Title,
-							currentBlocking: item.bean.Blocking,
-						}
-					}
-				}
-			case "c":
-				// Open create modal
-				return m, func() tea.Msg {
-					return openCreateModalMsg{}
-				}
-			case "e":
-				// Open editor for selected bean
-				if item, ok := m.list.SelectedItem().(beanItem); ok {
-					return m, func() tea.Msg {
-						return openEditorMsg{
-							beanID:   item.bean.ID,
-							beanPath: item.bean.Path,
-						}
-					}
-				}
-			case "y":
-				// Copy bean ID(s) to clipboard
-				if len(m.selectedBeans) > 0 {
-					// Multi-select mode: copy all selected IDs
-					ids := make([]string, 0, len(m.selectedBeans))
-					for id := range m.selectedBeans {
-						ids = append(ids, id)
-					}
-					return m, func() tea.Msg {
-						return copyBeanIDMsg{ids: ids}
-					}
-				} else if item, ok := m.list.SelectedItem().(beanItem); ok {
-					// Single bean mode
-					return m, func() tea.Msg {
-						return copyBeanIDMsg{ids: []string{item.bean.ID}}
-					}
-				}
-			case "esc", "backspace":
-				// First clear selection if any beans are selected
-				if len(m.selectedBeans) > 0 {
-					clear(m.selectedBeans)
-					return m, nil
-				}
-				// Then clear active filter if any
-				if m.hasActiveFilter() {
-					return m, func() tea.Msg {
-						return clearFilterMsg{}
-					}
-				}
-			}
-		}
+		m.filter.Blur()
+	} else {
+		m.filter, cmd = m.filter.Update(msg)
 	}
-
-	// Always forward to the list component
-	m.list, cmd = m.list.Update(msg)
-	if cmd != nil {
-		cmds = append(cmds, cmd)
+	if old != m.filter.Value() {
+		m.rebuild(m.currentID())
 	}
-
-	// Check if cursor moved and emit message
-	if m.list.Index() != prevIndex {
-		if item, ok := m.list.SelectedItem().(beanItem); ok {
-			cmds = append(cmds, func() tea.Msg {
-				return cursorChangedMsg{beanID: item.bean.ID}
-			})
-		}
-	}
-
-	return m, tea.Batch(cmds...)
+	return cmd
 }
 
-// updateDelegate updates the list delegate with current responsive columns
-func (m *listModel) updateDelegate() {
-	delegate := itemDelegate{
-		cfg:           m.config,
-		hasTags:       m.hasTags,
-		width:         m.width,
-		cols:          m.cols,
-		idColWidth:    m.idColWidth,
-		selectedBeans: &m.selectedBeans,
+func (m *listModel) targets() []*bean.Bean {
+	if len(m.selectedBeans) == 0 {
+		if b := m.current(); b != nil {
+			return []*bean.Bean{b}
+		}
+		return nil
 	}
-	m.list.SetDelegate(delegate)
+	var result []*bean.Bean
+	for _, b := range m.all {
+		if m.selectedBeans[b.ID] {
+			result = append(result, b)
+		}
+	}
+	return result
 }
 
-func (m listModel) View() string {
-	if m.err != nil {
-		return fmt.Sprintf("Error: %v\n\nPress q to quit.", m.err)
+func (m *listModel) navigate(key string, height int) {
+	l := &m.lanes[m.column]
+	switch key {
+	case "left", "h":
+		m.column = max(0, m.column-1)
+	case "right", "l":
+		m.column = min(len(m.lanes)-1, m.column+1)
+	case "k", "up":
+		l.cursor--
+	case " ":
+		if b := m.current(); b != nil {
+			if m.selectedBeans[b.ID] {
+				delete(m.selectedBeans, b.ID)
+			} else {
+				m.selectedBeans[b.ID] = true
+			}
+			l.cursor++
+		}
+	case "j", "down":
+		l.cursor++
+	case "pgdown", "ctrl+f":
+		l.cursor += m.pageSize(height)
+	case "pgup", "ctrl+b":
+		l.cursor -= m.pageSize(height)
+	case "home", "g":
+		l.cursor = 0
+	case "end", "G":
+		l.cursor = len(l.rows) - 1
+	case "esc", "backspace":
+		if len(m.selectedBeans) > 0 {
+			clear(m.selectedBeans)
+		} else if m.filtered() {
+			m.filter.Reset()
+			m.tagFilter = ""
+			m.rebuild(m.currentID())
+		}
 	}
+	l.cursor = max(0, min(l.cursor, len(l.rows)-1))
+}
 
-	if m.width == 0 {
-		return "Loading..."
+func (m *listModel) pageSize(height int) int {
+	rows := max(1, height-4)
+	if m.mode == boardMode {
+		return max(1, rows/2)
 	}
+	return rows
+}
 
-	// Update title based on active filter
+func (m *listModel) view(width, height int) string {
+	header := fmt.Sprintf("%d %s", m.mode+1, modeNames[m.mode])
+	if m.showArchived {
+		header += " + archive"
+	}
 	if m.tagFilter != "" {
-		m.list.Title = fmt.Sprintf("Beans [tag: %s]", m.tagFilter)
-	} else {
-		m.list.Title = "Beans"
+		header += "  #" + m.tagFilter
 	}
-
-	// Inner height: total height minus border (2) minus footer (1) minus padding (1)
-	return m.viewContent(m.height-4) + "\n" + m.Footer()
+	if m.filter.Focused() {
+		header = m.filter.View()
+	} else if m.filter.Value() != "" {
+		header += "  /" + m.filter.Value()
+	}
+	if len(m.lanes) > 1 && width/len(m.lanes) < 23 {
+		header += fmt.Sprintf("  ‹ %d/%d ›", m.column+1, len(m.lanes))
+		return listTitleStyle.Render(ansi.Truncate(header, width, "…")) + "\n" + m.renderLane(m.column, width, height-1)
+	}
+	parts := make([]string, 0, len(m.lanes))
+	for i := range m.lanes {
+		w := width / len(m.lanes)
+		if i == len(m.lanes)-1 {
+			w = width - i*w
+		}
+		parts = append(parts, m.renderLane(i, w, height-1))
+	}
+	return listTitleStyle.Render(ansi.Truncate(header, width, "…")) + "\n" + lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 }
 
-// viewContent renders just the bordered list without footer.
-// innerHeight is the content height inside the border (not including border lines).
-func (m listModel) viewContent(innerHeight int) string {
-	border := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(ui.ColorMuted).
-		Width(m.width - 2).
-		Height(innerHeight)
-
-	return border.Render(m.list.View())
+func (m *listModel) renderLane(i, width, height int) string {
+	l := &m.lanes[i]
+	active := i == m.column
+	color := ui.ColorMuted
+	if active {
+		color = ui.ColorPrimary
+	}
+	inner := max(1, width-2)
+	border := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(color).Width(inner).Height(height - 2).MaxHeight(height)
+	status := laneStatuses[m.mode][i]
+	count := len(l.rows)
+	if m.mode == backlogMode {
+		count = l.roots
+	}
+	label := map[string]string{"": "Beans", "todo": "Todo", "draft": "Draft", "in-progress": "In Progress", "completed": "Completed"}[status]
+	var content strings.Builder
+	content.WriteString(lipgloss.NewStyle().Foreground(color).Bold(active).Render(ansi.Truncate(fmt.Sprintf(" %s (%d)", label, count), inner, "…")))
+	if len(l.rows) == 0 {
+		content.WriteString("\n" + ui.Muted.Render(ansi.Truncate(" No beans", inner, "…")))
+	}
+	page := m.pageSize(height + 1)
+	start := max(0, min(l.cursor-page/2, len(l.rows)-page))
+	cols := ui.CalculateResponsiveColumns(inner, l.hasTags)
+	for j := start; j < min(len(l.rows), start+page); j++ {
+		row := l.rows[j]
+		b := row.Bean
+		colors := m.config.GetBeanColors(b.Status, b.Type, b.Priority)
+		selected := active && l.cursor == j
+		title := strings.ReplaceAll(b.Title, "\n", " ")
+		if isArchived(b) {
+			title = "[archived] " + title
+		}
+		content.WriteByte('\n')
+		if m.mode == boardMode {
+			cursor := " "
+			if selected {
+				cursor = "▌"
+				title = listTitleStyle.Render(title)
+			}
+			id := ui.ID.Render(b.ID)
+			if m.selectedBeans[b.ID] {
+				id = lipgloss.NewStyle().Foreground(ui.ColorWarning).Render("*" + b.ID)
+			}
+			content.WriteString(ansi.Truncate(cursor+title, inner, "…"))
+			content.WriteByte('\n')
+			content.WriteString(ansi.Truncate(" "+id+" "+ui.RenderTypeText(b.Type, colors.TypeColor)+" "+ui.RenderPrioritySymbol(b.Priority, colors.PriorityColor), inner, "…"))
+			continue
+		}
+		titleWidth := 0
+		if cols.ShowTags {
+			titleWidth = max(1, inner-l.idWidth-24-cols.Tags-5)
+		}
+		line := ui.RenderBeanRow(b.ID, b.Status, b.Type, title, ui.BeanRowConfig{
+			StatusColor: colors.StatusColor, TypeColor: colors.TypeColor, PriorityColor: colors.PriorityColor, Priority: b.Priority, IsArchive: colors.IsArchive,
+			ShowCursor: true, IsSelected: selected, IsMarked: m.selectedBeans[b.ID], TreePrefix: row.TreePrefix, Dimmed: !row.Matched,
+			IDColWidth: l.idWidth, UseFullNames: cols.UseFullTypeStatus, ImplicitStatus: row.ImplicitStatus, MaxTitleWidth: titleWidth,
+			Tags: b.Tags, ShowTags: cols.ShowTags, TagsColWidth: cols.Tags, MaxTags: cols.MaxTags,
+		})
+		content.WriteString(ansi.Truncate(line, inner, "…"))
+	}
+	return border.Render(content.String())
 }
-
-// Footer renders the help/status footer for the list view.
-func (m listModel) Footer() string {
-	var help string
-
-	// Show selection count if any beans are selected
-	var selectionPrefix string
-	if len(m.selectedBeans) > 0 {
-		selectionStyle := lipgloss.NewStyle().Foreground(ui.ColorWarning).Bold(true)
-		selectionPrefix = selectionStyle.Render(fmt.Sprintf("(%d selected) ", len(m.selectedBeans)))
-	}
-
-	if len(m.selectedBeans) > 0 {
-		// When beans are selected, show esc to clear selection
-		help = helpKeyStyle.Render("space") + " " + helpStyle.Render("toggle") + "  " +
-			helpKeyStyle.Render("P") + " " + helpStyle.Render("priority") + "  " +
-			helpKeyStyle.Render("s") + " " + helpStyle.Render("status") + "  " +
-			helpKeyStyle.Render("t") + " " + helpStyle.Render("type") + "  " +
-			helpKeyStyle.Render("y") + " " + helpStyle.Render("copy id") + "  " +
-			helpKeyStyle.Render("esc") + " " + helpStyle.Render("clear selection") + "  " +
-			helpKeyStyle.Render("?") + " " + helpStyle.Render("help") + "  " +
-			helpKeyStyle.Render("q") + " " + helpStyle.Render("quit")
-	} else if m.hasActiveFilter() {
-		help = helpKeyStyle.Render("space") + " " + helpStyle.Render("select") + "  " +
-			helpKeyStyle.Render("enter") + " " + helpStyle.Render("view") + "  " +
-			helpKeyStyle.Render("b") + " " + helpStyle.Render("blocking") + "  " +
-			helpKeyStyle.Render("c") + " " + helpStyle.Render("create") + "  " +
-			helpKeyStyle.Render("e") + " " + helpStyle.Render("edit") + "  " +
-			helpKeyStyle.Render("p") + " " + helpStyle.Render("parent") + "  " +
-			helpKeyStyle.Render("P") + " " + helpStyle.Render("priority") + "  " +
-			helpKeyStyle.Render("s") + " " + helpStyle.Render("status") + "  " +
-			helpKeyStyle.Render("t") + " " + helpStyle.Render("type") + "  " +
-			helpKeyStyle.Render("y") + " " + helpStyle.Render("copy id") + "  " +
-			helpKeyStyle.Render("esc") + " " + helpStyle.Render("clear filter") + "  " +
-			helpKeyStyle.Render("?") + " " + helpStyle.Render("help") + "  " +
-			helpKeyStyle.Render("q") + " " + helpStyle.Render("quit")
-	} else {
-		help = helpKeyStyle.Render("space") + " " + helpStyle.Render("select") + "  " +
-			helpKeyStyle.Render("enter") + " " + helpStyle.Render("view") + "  " +
-			helpKeyStyle.Render("b") + " " + helpStyle.Render("blocking") + "  " +
-			helpKeyStyle.Render("c") + " " + helpStyle.Render("create") + "  " +
-			helpKeyStyle.Render("e") + " " + helpStyle.Render("edit") + "  " +
-			helpKeyStyle.Render("p") + " " + helpStyle.Render("parent") + "  " +
-			helpKeyStyle.Render("P") + " " + helpStyle.Render("priority") + "  " +
-			helpKeyStyle.Render("s") + " " + helpStyle.Render("status") + "  " +
-			helpKeyStyle.Render("t") + " " + helpStyle.Render("type") + "  " +
-			helpKeyStyle.Render("y") + " " + helpStyle.Render("copy id") + "  " +
-			helpKeyStyle.Render("/") + " " + helpStyle.Render("filter") + "  " +
-			helpKeyStyle.Render("?") + " " + helpStyle.Render("help") + "  " +
-			helpKeyStyle.Render("q") + " " + helpStyle.Render("quit")
-	}
-
-	// Show status message if present, otherwise show help
-	footer := selectionPrefix
-	if m.statusMessage != "" {
-		statusStyle := lipgloss.NewStyle().Foreground(ui.ColorSuccess).Bold(true)
-		footer += statusStyle.Render(m.statusMessage)
-	} else {
-		footer += help
-	}
-
-	return footer
-}
-
-// ViewConstrained renders the list constrained to the given width and height.
-// Used for the left pane in two-column mode. Returns only the content without footer.
-// The output will be exactly `height` lines tall.
-func (m listModel) ViewConstrained(width, height int) string {
-	// Temporarily set constrained dimensions
-	m.width = width
-	m.height = height
-
-	// Inner height for border content (height minus 2 for top/bottom border)
-	innerHeight := height - 2
-	m.list.SetSize(width-2, innerHeight)
-
-	// Recalculate columns for constrained width
-	m.cols = ui.CalculateResponsiveColumns(width, m.hasTags)
-	m.updateDelegate()
-
-	// Update title based on active filter
-	if m.tagFilter != "" {
-		m.list.Title = fmt.Sprintf("Beans [tag: %s]", m.tagFilter)
-	} else {
-		m.list.Title = "Beans"
-	}
-
-	return m.viewContent(innerHeight)
-}
-

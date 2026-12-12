@@ -116,8 +116,19 @@ beans help
 You might specifically be interested in the interactive TUI:
 
 ```bash
-beans tui
+beans-tui
 ```
+
+Press `1`, `2`, or `3` for the tree, backlog, or board. Use `j`/`k` to navigate
+and `h`/`l` to switch columns.
+`/` filters by title, ID, type, status, or tag. `g t` picks a tag.
+
+Use `c` to create or `E` to edit, then `Ctrl+S` to save. `e` opens your external
+editor. `A` toggles archived beans.
+
+`v` toggles the preview, `[` and `]` resize it, and `Tab` focuses it for scrolling.
+In details, `Tab` switches between the description and links, including bean
+references in Markdown. `Enter` follows a link. Press `?` for all shortcuts.
 
 ### Example Workflows
 

@@ -5,109 +5,70 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
 )
 
-// openHelpMsg requests opening the help overlay
-type openHelpMsg struct{}
-
-// closeHelpMsg is sent when the help overlay is closed
 type closeHelpMsg struct{}
 
-// helpOverlayModel displays keyboard shortcuts organized by context
-type helpOverlayModel struct {
-	width  int
-	height int
+type helpOverlayModel struct{ width, height, offset int }
+
+var shortcuts = [][2]string{
+	{"1 2 3", "Tree · Backlog · Board"},
+	{"j/k ↑/↓", "Next / previous bean"},
+	{"h/l ←/→", "Switch columns"},
+	{"gg / G", "First / last bean"},
+	{"/", "Filter by title, ID, status, type or tag"},
+	{"g t", "Choose a tag"},
+	{"space", "Mark for batch actions"},
+	{"esc", "Clear marks, filter or go back"},
+	{"A", "Show / hide archived beans"},
+	{"c / E", "Create / edit form · ctrl+s saves"},
+	{"e", "Open external editor"},
+	{"s t P p", "Status · type · priority · parent"},
+	{"b / y", "Manage blocking / copy ID(s)"},
+	{"v  [ ]", "Toggle / shrink / grow preview"},
+	{"tab", "Focus preview · j/k scroll"},
+	{"enter", "Open details or follow selected link"},
+	{"tab", "In details: switch links / description"},
+	{"q", "Quit"},
 }
 
 func newHelpOverlayModel(width, height int) helpOverlayModel {
-	return helpOverlayModel{
-		width:  width,
-		height: height,
-	}
+	return helpOverlayModel{width: width, height: height}
 }
 
-func (m helpOverlayModel) Init() tea.Cmd {
-	return nil
-}
+func (m helpOverlayModel) Init() tea.Cmd { return nil }
 
 func (m helpOverlayModel) Update(msg tea.Msg) (helpOverlayModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-
+		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "?", "esc":
-			return m, func() tea.Msg {
-				return closeHelpMsg{}
-			}
+			return m, func() tea.Msg { return closeHelpMsg{} }
+		case "down", "j":
+			m.offset++
+		case "up", "k":
+			m.offset--
+		case "pgdown":
+			m.offset += m.height - 4
+		case "pgup":
+			m.offset -= m.height - 4
 		}
 	}
-
+	m.offset = max(0, min(m.offset, len(shortcuts)-max(1, m.height-4)))
 	return m, nil
 }
 
-func (m helpOverlayModel) View() string {
-	if m.width == 0 {
-		return "Loading..."
+func (m helpOverlayModel) ModalView(bg string, width, height int) string {
+	inner := min(width-4, 56)
+	lines := []string{listTitleStyle.Render("Keyboard shortcuts")}
+	for _, s := range shortcuts[m.offset:min(len(shortcuts), m.offset+height-4)] {
+		lines = append(lines, ansi.Truncate(helpKeyStyle.Width(11).Render(s[0])+s[1], inner, "…"))
 	}
-
-	// Calculate modal dimensions
-	modalWidth := max(50, min(60, m.width*60/100))
-
-	// Title
-	title := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(ui.ColorPrimary).
-		Render("Keyboard Shortcuts")
-
-	// Helper to create a shortcut line
-	shortcut := func(key, desc string) string {
-		keyStyle := lipgloss.NewStyle().
-			Foreground(ui.ColorPrimary).
-			Bold(true).
-			Width(12).
-			Render(key)
-		descStyle := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#fff")).
-			Render(desc)
-		return keyStyle + descStyle
-	}
-
-	var content strings.Builder
-	content.WriteString(title + "\n\n")
-
-	content.WriteString(shortcut("enter", "View bean details") + "\n")
-	content.WriteString(shortcut("b", "Manage blocking") + "\n")
-	content.WriteString(shortcut("c", "Create new bean") + "\n")
-	content.WriteString(shortcut("e", "Edit in $EDITOR") + "\n")
-	content.WriteString(shortcut("p", "Set parent") + "\n")
-	content.WriteString(shortcut("P", "Change priority") + "\n")
-	content.WriteString(shortcut("s", "Change status") + "\n")
-	content.WriteString(shortcut("t", "Change type") + "\n")
-	content.WriteString(shortcut("y", "Copy bean ID") + "\n")
-	content.WriteString(shortcut("/", "Filter") + "\n")
-	content.WriteString(shortcut("g t", "Filter by tag") + "\n")
-	content.WriteString(shortcut("q", "Quit") + "\n")
-	content.WriteString("\n")
-
-	// Footer
-	footer := helpKeyStyle.Render("?/esc") + " " + helpStyle.Render("close")
-
-	// Border style
-	border := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(ui.ColorPrimary).
-		Padding(1, 2).
-		Width(modalWidth)
-
-	return border.Render(content.String() + footer)
-}
-
-// ModalView returns the help overlay as a centered modal on top of the background
-func (m helpOverlayModel) ModalView(bgView string, fullWidth, fullHeight int) string {
-	modal := m.View()
-	return overlayModal(bgView, modal, fullWidth, fullHeight)
+	lines = append(lines, helpStyle.Render("j/k scroll · ?/esc close"))
+	modal := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.ColorPrimary).Width(inner+2).Padding(0, 1).Render(strings.Join(lines, "\n"))
+	return overlayModal(bg, modal, width, height)
 }
