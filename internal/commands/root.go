@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/hmans/beans/pkg/beancore"
 	"github.com/hmans/beans/pkg/config"
 	"github.com/spf13/cobra"
@@ -13,6 +14,18 @@ var core *beancore.Core
 var cfg *config.Config
 var beansPath string
 var configPath string
+
+// styledOutput adapts human-readable output only. Shared UI styles retain
+// their full color for Bubble Tea, and raw and JSON output bypass this writer.
+func styledOutput(cmd *cobra.Command) *colorprofile.Writer {
+	out := cmd.OutOrStdout()
+	// NO_COLOR historically suppresses all escapes, including bold and resets.
+	force := os.Getenv("CLICOLOR_FORCE")
+	if os.Getenv("NO_COLOR") != "" || (os.Getenv("CLICOLOR") == "0" && (force == "" || force == "0")) {
+		return &colorprofile.Writer{Forward: out, Profile: colorprofile.NoTTY}
+	}
+	return colorprofile.NewWriter(out, os.Environ())
+}
 
 // NewRootCmd creates the root cobra command with shared persistent flags
 // and core initialization logic.

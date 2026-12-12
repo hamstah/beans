@@ -3,9 +3,10 @@ package tui
 import (
 	"strings"
 
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 type choice struct{ label, value string }
@@ -36,6 +37,10 @@ func (a *App) findChoice(title string, items []choice, selectItem func(string) t
 	l.SetShowPagination(false)
 	l.SetFilteringEnabled(false)
 	l.DisableQuitKeybindings()
+	l.KeyMap.CursorUp.SetKeys("up", "ctrl+p")
+	l.KeyMap.CursorDown.SetKeys("down", "ctrl+n")
+	l.KeyMap.PrevPage.SetKeys("pgup")
+	l.KeyMap.NextPage.SetKeys("pgdown")
 	f := &finder{title: title, input: textinput.New(), results: l, choices: items, labels: make([]string, len(items)), selectItem: selectItem}
 	for i, item := range items {
 		f.labels[i] = item.label
@@ -50,7 +55,7 @@ func (a *App) findChoice(title string, items []choice, selectItem func(string) t
 
 func (f *finder) resize(width, height int) {
 	w, h := formSize(width, height)
-	f.input.Width = w - 3
+	f.input.SetWidth(w - 3)
 	f.results.SetSize(w, max(1, min(12, h-1)))
 }
 
@@ -75,29 +80,21 @@ func (f *finder) filter() {
 
 func (a *App) updateFinder(msg tea.Msg) tea.Cmd {
 	f := a.finder
-	if k, ok := msg.(tea.KeyMsg); ok {
-		switch k.String() {
-		case "esc":
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		switch {
+		case key.Matches(k, cancelKey):
 			a.finder = nil
 			return nil
-		case "enter":
+		case key.Matches(k, applyKey):
 			if item, ok := f.results.SelectedItem().(choice); ok {
 				a.finder = nil
 				return f.selectItem(item.value)
 			}
 			return nil
-		case "up", "ctrl+p":
-			f.results.CursorUp()
-			return nil
-		case "down", "ctrl+n":
-			f.results.CursorDown()
-			return nil
-		case "pgup":
-			f.results.PrevPage()
-			return nil
-		case "pgdown":
-			f.results.NextPage()
-			return nil
+		case key.Matches(k, f.results.KeyMap.CursorUp, f.results.KeyMap.CursorDown, f.results.KeyMap.PrevPage, f.results.KeyMap.NextPage):
+			var cmd tea.Cmd
+			f.results, cmd = f.results.Update(k)
+			return cmd
 		}
 	}
 	before := f.input.Value()

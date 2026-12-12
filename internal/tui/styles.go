@@ -1,37 +1,57 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 
-	"github.com/charmbracelet/glamour/ansi"
-	"github.com/charmbracelet/glamour/styles"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/glamour/v2/ansi"
+	"charm.land/glamour/v2/styles"
+	"charm.land/lipgloss/v2"
 	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
 )
 
 var (
-	accent    = lipgloss.AdaptiveColor{Light: "#5B36AE", Dark: "#C2ACFF"}
-	contrast  = lipgloss.AdaptiveColor{Light: "#FFFFFF", Dark: "#1C1630"}
-	muted     = lipgloss.AdaptiveColor{Light: "#57627A", Dark: "#A1AEC5"}
-	rule      = lipgloss.AdaptiveColor{Light: "#B5BED0", Dark: "#485671"}
-	selection = lipgloss.AdaptiveColor{Light: "#EDE7FC", Dark: "#302A4B"}
-	ink       = lipgloss.AdaptiveColor{Light: "#211933", Dark: "#F4F2FF"}
-
-	listTitleStyle   = lipgloss.NewStyle().Foreground(accent).Bold(true)
-	detailTitleStyle = lipgloss.NewStyle().Foreground(contrast).Background(accent).Bold(true).Padding(0, 1)
-	helpStyle        = lipgloss.NewStyle().Foreground(muted)
-	helpKeyStyle     = listTitleStyle
-	panelStyle       = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(rule)
+	darkBackground                                                        bool
+	accent, contrast, muted, rule, selection, ink                         color.Color
+	listTitleStyle, detailTitleStyle, helpStyle, helpKeyStyle, panelStyle lipgloss.Style
+	statusStyles                                                          map[string]lipgloss.Style
 )
+
+func init() { setPalette(true) }
+
+// Bubble Tea reports the terminal background asynchronously.
+func setPalette(dark bool) {
+	darkBackground = dark
+	choose := lipgloss.LightDark(dark)
+	tone := func(light, dark string) color.Color { return choose(lipgloss.Color(light), lipgloss.Color(dark)) }
+	accent = tone("#5B36AE", "#C2ACFF")
+	contrast = tone("#FFFFFF", "#1C1630")
+	muted = tone("#57627A", "#A1AEC5")
+	rule = tone("#B5BED0", "#485671")
+	selection = tone("#EDE7FC", "#302A4B")
+	ink = tone("#211933", "#F4F2FF")
+	listTitleStyle = lipgloss.NewStyle().Foreground(accent).Bold(true)
+	detailTitleStyle = lipgloss.NewStyle().Foreground(contrast).Background(accent).Bold(true).Padding(0, 1)
+	helpStyle = lipgloss.NewStyle().Foreground(muted)
+	helpKeyStyle = listTitleStyle
+	panelStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(rule)
+	statusStyles = map[string]lipgloss.Style{
+		"todo":        lipgloss.NewStyle().Foreground(tone("#126897", "#83CCFF")),
+		"in-progress": lipgloss.NewStyle().Foreground(tone("#985000", "#FFC773")),
+		"completed":   lipgloss.NewStyle().Foreground(tone("#137057", "#6EDAB5")),
+		"draft":       helpStyle, "scrapped": helpStyle, "": listTitleStyle,
+	}
+	shortcuts = newShortcuts()
+}
 
 func markdownStyle() ansi.StyleConfig {
 	s := styles.LightStyleConfig
-	highlight, text, subtle, tint := accent.Light, ink.Light, muted.Light, selection.Light
+	highlight, text, subtle, tint := "#5B36AE", "#211933", "#57627A", "#EDE7FC"
 	theme := "github"
-	if lipgloss.HasDarkBackground() {
+	if darkBackground {
 		s = styles.DarkStyleConfig
-		highlight, text, subtle, tint = accent.Dark, ink.Dark, muted.Dark, selection.Dark
+		highlight, text, subtle, tint = "#C2ACFF", "#F4F2FF", "#A1AEC5", "#302A4B"
 		theme = "github-dark"
 	}
 
@@ -57,16 +77,6 @@ func panelFrame(focused bool) lipgloss.Style {
 		return panelStyle.BorderForeground(accent)
 	}
 	return panelStyle
-}
-
-// Keep the same status cues on the board, preview and full detail page.
-var statusStyles = map[string]lipgloss.Style{
-	"todo":        lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#126897", Dark: "#83CCFF"}),
-	"in-progress": lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#985000", Dark: "#FFC773"}),
-	"completed":   lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#137057", Dark: "#6EDAB5"}),
-	"draft":       helpStyle,
-	"scrapped":    helpStyle,
-	"":            listTitleStyle,
 }
 
 func beanMetadata(b *bean.Bean) string {

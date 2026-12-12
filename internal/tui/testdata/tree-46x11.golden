@@ -1,0 +1,11 @@
+ 1 Tree   2 Backlog   3 Board
+╭────────────────────────────────────────────╮
+│ ● Beans (4)                                │
+│    gps           □   I   → 1  Charge GPS   │
+│  ▾ ride          ◆   T   1/2  Plan a ride  │
+│┃ ├──   map       □   T   ! ← blocked  Choo…│
+│  ╰──   forecast  □   C   Check weather     │
+│                                            │
+│                                            │
+╰────────────────────────────────────────────╯
+h/l collapse / expand · enter open · / filter

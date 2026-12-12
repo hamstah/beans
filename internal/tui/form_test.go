@@ -2,12 +2,13 @@ package tui
 
 import (
 	"errors"
+	"github.com/charmbracelet/x/ansi"
 	"slices"
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beancore"
 	"github.com/hmans/beans/pkg/beangraph"
@@ -27,16 +28,16 @@ func formResolver(t *testing.T, beans ...*bean.Bean) *beangraph.CoreResolver {
 	return &beangraph.CoreResolver{Core: core}
 }
 
-func formKeys(f *beanForm, keys ...tea.KeyType) tea.Cmd {
+func formKeys(f *beanForm, keys ...string) tea.Cmd {
 	var cmd tea.Cmd
 	for _, key := range keys {
-		cmd = f.Update(tea.KeyMsg{Type: key})
+		cmd = f.Update(testKey(key))
 	}
 	return cmd
 }
 
 func formText(f *beanForm, text string) {
-	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)})
+	f.Update(tea.PasteMsg{Content: text})
 }
 
 func TestBeanFormCreateAndRetry(t *testing.T) {
@@ -49,22 +50,22 @@ func TestBeanFormCreateAndRetry(t *testing.T) {
 		t.Fatal("accepted whitespace-only title")
 	}
 	formText(f, "Search  ")
-	formKeys(f, tea.KeyEnter)
+	formKeys(f, "enter")
 	formText(f, "# Scope")
-	formKeys(f, tea.KeyEnter)
+	formKeys(f, "enter")
 	formText(f, "- [ ] Design")
-	formKeys(f, tea.KeyTab, tea.KeyLeft, tea.KeyTab, tea.KeyRight, tea.KeyTab, tea.KeyLeft, tea.KeyTab)
+	formKeys(f, "tab", "left", "tab", "right", "tab", "left", "tab")
 	formText(f, "missing")
-	formKeys(f, tea.KeyTab)
+	formKeys(f, "tab")
 	formText(f, " UI, search, , ui ")
-	if _, ok := formKeys(f, tea.KeyCtrlS)().(saveFormMsg); !ok {
+	if _, ok := formKeys(f, "ctrl+s")().(saveFormMsg); !ok {
 		t.Fatal("Ctrl+S did not request a save from the tags field")
 	}
 	_, f.err = f.save(r, saveFormMsg{})
-	if f.err == nil || !strings.Contains(stripAnsi(f.ModalView("", 80, 24)), f.err.Error()) {
+	if f.err == nil || !strings.Contains(ansi.Strip(f.ModalView("", 80, 24)), f.err.Error()) {
 		t.Fatalf("expected a visible parent error, got %v", f.err)
 	}
-	formKeys(f, tea.KeyShiftTab, tea.KeyCtrlU)
+	formKeys(f, "shift+tab", "ctrl+u")
 	formText(f, " plan ")
 	created, err := f.save(r, saveFormMsg{})
 	if err != nil {
@@ -104,15 +105,29 @@ func TestBeanFormTabWrapKeepsDraft(t *testing.T) {
 	r := formResolver(t)
 	f := newBeanForm(nil, r.Core.Config(), 80, 24)
 	f.Init()
-	formKeys(f, tea.KeyShiftTab)
+	formKeys(f, "shift+tab")
 	formText(f, "urgent")
-	formKeys(f, tea.KeyTab)
+	formKeys(f, "tab")
 	formText(f, "New task")
-	formKeys(f, tea.KeyEnter)
+	formKeys(f, "enter")
 	formText(f, "Details")
 	b, err := f.save(r, saveFormMsg{})
 	if err != nil || b.Title != "New task" || b.Body != "Details" || !slices.Equal(b.Tags, []string{"urgent"}) {
 		t.Fatalf("tab wrap lost the draft: %+v, %v", b, err)
+	}
+}
+
+func TestBeanFormPasteAndSpace(t *testing.T) {
+	r := formResolver(t)
+	f := newBeanForm(nil, r.Core.Config(), 80, 24)
+	f.Init()
+	formText(f, "ctrl+s")
+	formKeys(f, "enter")
+	formText(f, "First\nSecond")
+	formKeys(f, "tab", "tab", " ")
+	b, err := f.save(r, saveFormMsg{})
+	if err != nil || b.Title != "ctrl+s" || b.Body != "First\nSecond" || b.Status != "draft" {
+		t.Fatalf("paste or space changed the wrong field: %+v, %v", b, err)
 	}
 }
 
@@ -123,8 +138,8 @@ func TestBeanFormClearFields(t *testing.T) {
 	r := formResolver(t, parent, b)
 	f := newBeanForm(b, r.Core.Config(), 80, 24)
 	f.Init()
-	formKeys(f, tea.KeyTab, tea.KeyCtrlU, tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyLeft)
-	formKeys(f, tea.KeyTab, tea.KeyCtrlU, tea.KeyTab, tea.KeyCtrlU)
+	formKeys(f, "tab", "ctrl+u", "tab", "tab", "tab", "left")
+	formKeys(f, "tab", "ctrl+u", "tab", "ctrl+u")
 	updated, err := f.save(r, saveFormMsg{})
 	if err != nil {
 		t.Fatal(err)
@@ -153,11 +168,11 @@ func TestBeanFormConcurrentEdit(t *testing.T) {
 	if !errors.As(f.err, &conflict) {
 		t.Fatalf("expected stale edit rejection, got %v", f.err)
 	}
-	view := stripAnsi(f.ModalView("", 80, 24))
+	view := ansi.Strip(f.ModalView("", 80, 24))
 	if !strings.Contains(view, "Conflict") || !strings.Contains(view, "Work locally") {
 		t.Fatalf("conflict or local edits not visible:\n%s", view)
 	}
-	if _, ok := formKeys(f, tea.KeyEsc)().(closeFormMsg); !ok {
+	if _, ok := formKeys(f, "esc")().(closeFormMsg); !ok {
 		t.Fatal("Esc did not cancel the edit")
 	}
 	stored, err := r.Core.Get(b.ID)
@@ -172,7 +187,7 @@ func TestBeanFormDoesNotSaveTruncatedBody(t *testing.T) {
 	r := formResolver(t, b)
 	f := newBeanForm(b, r.Core.Config(), 80, 24)
 	f.Init()
-	formKeys(f, tea.KeyEnter)
+	formKeys(f, "enter")
 	formText(f, " edited")
 	if _, err := f.save(r, saveFormMsg{}); err == nil || !strings.Contains(err.Error(), "external editor") {
 		t.Fatalf("expected guidance instead of saving a truncated body, got %v", err)
@@ -196,7 +211,7 @@ func TestBeanFormResizeAndMarkdown(t *testing.T) {
 	}
 	f = newBeanForm(updated, r.Core.Config(), 80, 24)
 	f.Init()
-	formKeys(f, tea.KeyEnter, tea.KeyEnter)
+	formKeys(f, "enter", "enter")
 	formText(f, "final")
 	for _, size := range []tea.WindowSizeMsg{{Width: 18, Height: 5}, {Width: 36, Height: 9}, {Width: 80, Height: 24}} {
 		f.Update(size)
@@ -205,7 +220,7 @@ func TestBeanFormResizeAndMarkdown(t *testing.T) {
 		if size.Width == 18 {
 			label = "Body"
 		}
-		if lipgloss.Width(view) > size.Width || lipgloss.Height(view) > size.Height || !strings.Contains(stripAnsi(view), label) {
+		if lipgloss.Width(view) > size.Width || lipgloss.Height(view) > size.Height || !strings.Contains(ansi.Strip(view), label) {
 			t.Fatalf("focused field does not fit %v:\n%s", size, view)
 		}
 	}

@@ -1,0 +1,16 @@
+ 1 Tree   2 Backlog   3 Board
+╭───────────────────────────────────────────╮ ╭────────────────────────────────────────────╮
+│ ● Todo (1)                                │ │ ● Draft (0)                                │
+│                                           │ │                                            │
+│┃ ▾ ride          ◆   T   1/2  Plan a ride │ │  No beans.                                 │
+│  ├──   map       □   T   ! ← blocked  Cho…│ │                                            │
+│  ╰──   forecast  □   C   Check weather    │ │                                            │
+│                                           │ │                                            │
+│                                           │ │                                            │
+│                                           │ │                                            │
+│                                           │ │                                            │
+│                                           │ │                                            │
+│                                           │ │                                            │
+│                                           │ │                                            │
+╰───────────────────────────────────────────╯ ╰────────────────────────────────────────────╯
+h/l column · z toggle branch · ? help · H/L move column · J/K reorder · / filter …

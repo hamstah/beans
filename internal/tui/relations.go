@@ -12,6 +12,7 @@ import (
 var typeIcons = map[string]string{"milestone": "⚑", "epic": "◆", "feature": "✦", "bug": "✕", "task": "□"}
 
 type relations struct {
+	rank             int
 	blockers, blocks []string
 	blocked          bool
 	implicit         string
@@ -23,8 +24,8 @@ func resolved(b *bean.Bean) bool { return b.Status == "completed" || b.Status ==
 // Build both directions once per snapshot, including links specified at either end.
 func (m *listModel) indexRelations() {
 	m.links = make(map[string]*relations, len(m.all))
-	for _, b := range m.all {
-		m.links[b.ID] = &relations{}
+	for i, b := range m.all {
+		m.links[b.ID] = &relations{rank: i}
 	}
 	add := func(from, to string) {
 		source, target := m.links[from], m.links[to]
@@ -47,6 +48,9 @@ func (m *listModel) indexRelations() {
 	}
 	for _, b := range m.all {
 		r := m.links[b.ID]
+		cmp := func(a, b string) int { return m.links[a].rank - m.links[b].rank }
+		slices.SortFunc(r.blockers, cmp)
+		slices.SortFunc(r.blocks, cmp)
 		if children := m.children[b.ID]; len(children) > 0 && (b.Type == "epic" || b.Type == "feature") {
 			done := 0
 			for _, child := range children {
@@ -65,6 +69,17 @@ func (m *listModel) indexRelations() {
 			}
 		}
 	}
+}
+
+func (m *listModel) targetsByID(ids []string) []*bean.Bean {
+	if len(ids) == 0 {
+		return nil
+	}
+	out := make([]*bean.Bean, len(ids))
+	for i, id := range ids {
+		out[i] = m.byID[id]
+	}
+	return out
 }
 
 func (r *relations) badges() string {

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/list"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beancore"
 	"github.com/hmans/beans/pkg/beangraph"
@@ -83,7 +83,7 @@ func New(core *beancore.Core, cfg *config.Config) *App {
 
 func (a *App) Init() tea.Cmd {
 	a.refresh(a.saved.Selection[a.list.mode])
-	return nil
+	return tea.RequestBackgroundColor
 }
 
 func (a *App) notify(message string) {
@@ -98,23 +98,22 @@ func (a *App) report(err error) {
 }
 
 func (a *App) refresh(id string) {
+	if err := a.list.reload(id); err != nil {
+		a.report(err)
+		return
+	}
 	if a.state == viewDetail {
-		b, err := a.resolver.Bean(context.Background(), a.detail.bean.ID)
-		if err != nil {
-			a.report(err)
-			return
-		}
+		b := a.list.byID[a.detail.bean.ID]
 		if b == nil {
 			a.state = viewList
 			a.history = nil
 		} else {
 			old := a.detail
-			a.detail = newDetailModel(b, a.resolver, a.config, a.width, a.height)
+			a.detail = newDetailModel(b, &a.list, a.width, a.height)
 			a.detail.statusMessage = old.statusMessage
-			a.detail.viewport.SetYOffset(old.viewport.YOffset)
+			a.detail.viewport.SetYOffset(old.viewport.YOffset())
 		}
 	}
-	a.report(a.list.reload(id))
 	a.syncLayout()
 }
 
@@ -133,6 +132,17 @@ func (a *App) typing() bool {
 }
 
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if bg, ok := msg.(tea.BackgroundColorMsg); ok {
+		if dark := bg.IsDark(); dark != darkBackground {
+			id := a.list.currentID()
+			setPalette(dark)
+			styleFilter(&a.list.filter)
+			a.list.lanes = nil
+			a.preview = previewModel{}
+			a.refresh(id)
+		}
+		return a, nil
+	}
 	if a.finder != nil || a.dialog != nil {
 		switch m := msg.(type) {
 		case tea.WindowSizeMsg:
@@ -142,7 +152,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case beansChangedMsg:
 			// Keep the underlying selection current.
 		default:
-			if k, ok := msg.(tea.KeyMsg); ok && k.Type == tea.KeyCtrlC {
+			if k, ok := msg.(tea.KeyPressMsg); ok && k.String() == "ctrl+c" {
 				return a, tea.Quit
 			}
 			if a.dialog != nil {
@@ -159,7 +169,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.state != viewDetail && a.previousState == viewDetail && a.detail.bean != nil {
 			a.detail, _ = a.detail.Update(msg)
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		a.notify("")
 		quit := key.Matches(msg, quitKey)
 		showHelp := key.Matches(msg, helpKey)
@@ -329,7 +339,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.history = append(a.history, a.detail)
 		}
 		a.state = viewDetail
-		a.detail = newDetailModel(msg.bean, a.resolver, a.config, a.width, a.height)
+		a.detail = newDetailModel(msg.bean, &a.list, a.width, a.height)
 		return a, a.detail.Init()
 	case backToListMsg:
 		if len(a.history) > 0 {
@@ -355,16 +365,16 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case viewPicker:
 		return a.updatePicker(msg)
 	case viewForm:
-		if k, ok := msg.(tea.KeyMsg); ok {
+		if k, ok := msg.(tea.KeyPressMsg); ok {
 			switch {
 			case key.Matches(k, highlightedParentKey) && a.form.id == "":
 				a.form.toggleParent(a.core)
 				return a, nil
-			case k.Type == tea.KeyCtrlP:
+			case key.Matches(k, findParentKey):
 				return a, a.searchParent()
-			case k.Type == tea.KeyCtrlE:
+			case key.Matches(k, descriptionEditorKey):
 				return a, a.form.editDescription()
-			case k.Type == tea.KeyTab && a.completeTag():
+			case k.String() == "tab" && a.completeTag():
 				return a, nil
 			}
 		}
@@ -404,7 +414,13 @@ func (a *App) planningView() string {
 	return header + "\n" + content + "\n" + a.planningHelp()
 }
 
-func (a *App) View() string {
+func (a *App) View() tea.View {
+	view := tea.NewView(a.content())
+	view.AltScreen = true
+	return view
+}
+
+func (a *App) content() string {
 	if a.dialog != nil {
 		return a.dialog.view(a.width, a.height)
 	}
@@ -462,7 +478,7 @@ func Run(core *beancore.Core, cfg *config.Config) error {
 	if err != nil {
 		app.report(fmt.Errorf("restoring TUI state: %w", err))
 	}
-	p := tea.NewProgram(app, tea.WithAltScreen())
+	p := tea.NewProgram(app)
 	if err := core.StartWatching(); err != nil {
 		return err
 	}

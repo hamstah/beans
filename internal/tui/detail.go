@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"slices"
@@ -10,24 +9,32 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/glamour"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/glamour/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beangraph"
 	"github.com/hmans/beans/pkg/config"
 )
 
 // Keep just the most recent width. A terminal resize shouldn't leave a renderer
 // cached for every intermediate size, and the renderer itself is stateful.
+type renderedBody struct {
+	body, text string
+	width      int
+	dark       bool
+}
+
 var markdownRenderer struct {
 	sync.Mutex
-	width int
-	term  *glamour.TermRenderer
+	width  int
+	term   *glamour.TermRenderer
+	dark   bool
+	next   int
+	recent [16]renderedBody
 }
 
 func renderMarkdownBody(body string, width int) string {
@@ -45,10 +52,15 @@ func renderMarkdownBody(body string, width int) string {
 
 	markdownRenderer.Lock()
 	defer markdownRenderer.Unlock()
-	if markdownRenderer.width != width {
+	for i := range markdownRenderer.recent {
+		e := &markdownRenderer.recent[i]
+		if e.width == width && e.dark == darkBackground && e.body == body {
+			return e.text
+		}
+	}
+	if markdownRenderer.width != width || markdownRenderer.dark != darkBackground {
 		term, err := glamour.NewTermRenderer(
 			glamour.WithStyles(markdownStyle()),
-			glamour.WithColorProfile(lipgloss.ColorProfile()),
 			glamour.WithWordWrap(width),
 		)
 		if err != nil {
@@ -56,6 +68,7 @@ func renderMarkdownBody(body string, width int) string {
 		}
 		markdownRenderer.term = term
 		markdownRenderer.width = width
+		markdownRenderer.dark = darkBackground
 	}
 	rendered, err := markdownRenderer.term.Render(body)
 	if err != nil {
@@ -69,7 +82,12 @@ func renderMarkdownBody(body string, width int) string {
 	}
 	// Long unbroken strings and code blocks may exceed Glamour's wrap width.
 	if lipgloss.Width(rendered) > width {
-		return ansi.Hardwrap(rendered, width, true)
+		rendered = ansi.Hardwrap(rendered, width, true)
+	}
+	// Bound retained Markdown and terminal escapes even for very large descriptions.
+	if len(body)+len(rendered) <= 128<<10 {
+		markdownRenderer.recent[markdownRenderer.next] = renderedBody{body, rendered, width, darkBackground}
+		markdownRenderer.next = (markdownRenderer.next + 1) % len(markdownRenderer.recent)
 	}
 	return rendered
 }
@@ -77,7 +95,7 @@ func renderMarkdownBody(body string, width int) string {
 // markdownReferences returns existing IDs in order of first mention. Resolve
 // whole tokens rather than assuming a particular prefix or generated ID length:
 // an existing custom ID is just as navigable as a generated one.
-func markdownReferences(body string, resolver *beangraph.CoreResolver) []*bean.Bean {
+func markdownReferences(body string, byID map[string]*bean.Bean) []*bean.Bean {
 	var refs []*bean.Bean
 	seen := make(map[string]bool)
 	for token := range strings.FieldsFuncSeq(body, func(r rune) bool {
@@ -86,12 +104,12 @@ func markdownReferences(body string, resolver *beangraph.CoreResolver) []*bean.B
 		if seen[token] {
 			continue
 		}
-		b, _ := resolver.Bean(context.Background(), token)
+		b := byID[token]
 		if b == nil {
 			// A Markdown link may point at an ID--slug.md file.
 			if id, _, ok := strings.Cut(token, "--"); ok && id != "" {
 				token = id
-				b, _ = resolver.Bean(context.Background(), id)
+				b = byID[id]
 			}
 		}
 		// Bean also accepts unprefixed shorthand. Don't turn ordinary prose
@@ -152,7 +170,7 @@ func (d linkDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 	}
 
 	colors := d.cfg.GetBeanColors(b.Status, b.Type, b.Priority)
-	row := ui.RenderBeanRow(b.ID, b.Status, b.Type, title, ui.BeanRowConfig{
+	row := ui.RenderRowWithIcon(b.ID, b.Status, b.Type, typeIcons[b.Type], title, ui.BeanRowConfig{
 		StatusColor:   colors.StatusColor,
 		TypeColor:     colors.TypeColor,
 		PriorityColor: colors.PriorityColor,
@@ -168,9 +186,9 @@ func (d linkDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 
 // detailModel displays a single bean's details
 type detailModel struct {
-	viewport      viewport.Model
-	bean          *bean.Bean
-	resolver      *beangraph.CoreResolver
+	viewport viewport.Model
+	bean     *bean.Bean
+
 	config        *config.Config
 	width         int
 	height        int
@@ -185,14 +203,13 @@ type detailModel struct {
 	statusMessage string
 }
 
-func newDetailModel(b *bean.Bean, resolver *beangraph.CoreResolver, cfg *config.Config, width, height int) detailModel {
+func newDetailModel(b *bean.Bean, snapshot *listModel, width, height int) detailModel {
 	m := detailModel{
 		bean:     b,
-		resolver: resolver,
-		config:   cfg,
-		viewport: viewport.New(1, 1),
+		config:   snapshot.config,
+		viewport: viewport.New(viewport.WithWidth(1), viewport.WithHeight(1)),
 	}
-	m.links, m.linkSummary = m.resolveAllLinks()
+	m.links, m.linkSummary = m.resolveAllLinks(snapshot)
 	m.linksActive = len(m.links) > 0
 	m.linkList = m.createLinkList()
 	m.resize(width, height)
@@ -213,8 +230,8 @@ func (m detailModel) createLinkList() list.Model {
 
 	l.Styles.Title = listTitleStyle
 	l.Styles.TitleBar = lipgloss.NewStyle().PaddingLeft(1)
-	l.Styles.FilterPrompt = lipgloss.NewStyle().Foreground(ui.ColorPrimary)
-	l.Styles.FilterCursor = lipgloss.NewStyle().Foreground(ui.ColorPrimary)
+	l.Styles.Filter.Focused.Prompt = listTitleStyle
+	l.FilterInput.SetStyles(l.Styles.Filter)
 	l.Styles.NoItems = lipgloss.NewStyle()
 
 	return l
@@ -231,7 +248,7 @@ func (m detailModel) Update(msg tea.Msg) (detailModel, tea.Cmd) {
 		m.resize(msg.Width, msg.Height)
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		// If links list is filtering, let it handle all keys except quit
 		if m.linksActive && m.linkList.FilterState() == list.Filtering {
 			m.linkList, cmd = m.linkList.Update(msg)
@@ -365,7 +382,7 @@ func (m *detailModel) resize(width, height int) {
 		m.linkList.SetDelegate(linkDelegate{cfg: m.config, cols: ui.CalculateResponsiveColumns(inner-14, hasTags)})
 		listHeight := 1 + min(len(m.links), max(1, height/3)) // title and visible links
 		m.linkList.SetSize(inner, listHeight)
-		m.linkList.FilterInput.Width = max(1, m.linkList.FilterInput.Width)
+		m.linkList.FilterInput.SetWidth(max(1, m.linkList.FilterInput.Width()))
 		if !m.singlePane {
 			available -= listHeight + frame
 		}
@@ -376,14 +393,14 @@ func (m *detailModel) resize(width, height int) {
 	header := m.renderHeader(inner)
 	headerHeight := lipgloss.Height(header) + frame
 	pinned := available-headerHeight-frame >= 3
-	reflow := !m.ready || m.viewport.Width != inner || pinned != (m.header != "")
+	reflow := !m.ready || m.viewport.Width() != inner || pinned != (m.header != "")
 	m.header = ""
 	if pinned {
 		m.header = header
 		available -= headerHeight
 	}
-	m.viewport.Width = inner
-	m.viewport.Height = max(1, available-frame)
+	m.viewport.SetWidth(inner)
+	m.viewport.SetHeight(max(1, available-frame))
 	if reflow {
 		content := renderMarkdownBody(m.bean.Body, inner)
 		if !pinned {
@@ -391,7 +408,7 @@ func (m *detailModel) resize(width, height int) {
 		}
 		m.viewport.SetContent(content)
 	}
-	m.viewport.SetYOffset(m.viewport.YOffset)
+	m.viewport.SetYOffset(m.viewport.YOffset())
 	m.ready = true
 }
 
@@ -407,7 +424,7 @@ func (m detailModel) View() string {
 		if !m.framed {
 			return lipgloss.NewStyle().MaxWidth(m.width).Render(content)
 		}
-		return panelFrame(active).Padding(0, 1).Width(m.width - 2).MaxWidth(m.width).Render(content)
+		return panelFrame(active).Padding(0, 1).Width(m.width).MaxWidth(m.width).Render(content)
 	}
 
 	var sections []string
@@ -485,8 +502,7 @@ func (m detailModel) renderHeader(width int) string {
 	return ansi.Wrap(strings.Join(lines, "\n"), width, "")
 }
 
-func (m detailModel) resolveAllLinks() ([]resolvedLink, string) {
-	ctx := context.Background()
+func (m detailModel) resolveAllLinks(snapshot *listModel) ([]resolvedLink, string) {
 	var links []resolvedLink
 	var counts []string
 	seen := make(map[string]string)
@@ -506,16 +522,14 @@ func (m detailModel) resolveAllLinks() ([]resolvedLink, string) {
 		}
 	}
 
-	// Each resolver already returns its category in the project's bean order.
-	blockedBy, _ := m.resolver.BeanBlockedBy(ctx, m.bean, nil)
-	add("Blocked by", "Blocked by", blockedBy)
-	blocking, _ := m.resolver.BeanBlocking(ctx, m.bean, nil)
-	add("Blocking", "Blocking", blocking)
-	children, _ := m.resolver.BeanChildren(ctx, m.bean, nil)
-	add("Child", "Children", children)
-	if parent, _ := m.resolver.BeanParent(ctx, m.bean); parent != nil {
+	if r := snapshot.links[m.bean.ID]; r != nil {
+		add("Blocked by", "Blocked by", snapshot.targetsByID(r.blockers))
+		add("Blocking", "Blocking", snapshot.targetsByID(r.blocks))
+	}
+	add("Child", "Children", snapshot.children[m.bean.ID])
+	if parent := snapshot.byID[m.bean.Parent]; parent != nil {
 		add("Parent", "Parent", []*bean.Bean{parent})
 	}
-	add("Reference", "References", markdownReferences(m.bean.Body, m.resolver))
+	add("Reference", "References", markdownReferences(m.bean.Body, snapshot.byID))
 	return links, strings.Join(counts, "  ")
 }

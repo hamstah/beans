@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/huh"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/config"
 )
@@ -71,6 +72,22 @@ func TestBlockingOptions(t *testing.T) {
 	field.Focus()
 	if !slices.Equal(selected, []string{"b-42", "missing"}) {
 		t.Errorf("preselected IDs = %v, want current links including unavailable beans", selected)
+	}
+}
+
+func TestBlockingPickerPastedSearch(t *testing.T) {
+	a := planningApp(t,
+		&bean.Bean{ID: "source", Title: "Source"},
+		&bean.Bean{ID: "first", Title: "Alpha"},
+		&bean.Bean{ID: "match", Title: "Center"},
+	)
+	a.Update(openBlockingPickerMsg{beanID: "source", beanTitle: "Source"})
+	pressKeys(a, "/")
+	a.Update(tea.PasteMsg{Content: "enter"})
+	pressKeys(a, "enter", " ", "enter")
+	b, err := a.core.Get("source")
+	if err != nil || !slices.Equal(b.Blocking, []string{"match"}) {
+		t.Fatalf("pasted filter did not select Center: %+v, %v", b, err)
 	}
 }
 

@@ -4,9 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // Both Huh choice fields support filtering and expose the highlighted option.
@@ -58,41 +59,32 @@ func (a *App) openPicker(field choiceField, heading string, count int, result fu
 	keys.MultiSelect.HalfPageUp = keys.Select.HalfPageUp
 	field.WithTheme(formTheme()).WithKeyMap(keys)
 	a.picker = choicePicker{field, heading, count + 1, result}
+	cmd := field.Focus()
 	a.picker.resize(a.width, a.height)
 	a.previousState, a.state = a.state, viewPicker
-	return field.Focus()
+	return cmd
 }
 
 func (p *choicePicker) resize(width, height int) {
 	w, h := formSize(width, height)
 	p.field.WithWidth(w)
-	// A fixed height in Huh v1 scrolls the selection to the top, even
-	// when there is room for the entire list. Use natural height if it fits.
 	if p.rows <= h {
-		p.field.WithHeight(0)
-		if lipgloss.Height(p.field.View()) <= h {
-			p.revealAll()
+		// MultiSelect needs room for its title. Select can wrap long labels.
+		if _, multi := p.field.(*huh.MultiSelect[string]); multi {
+			p.field.WithHeight(p.rows)
 			return
 		}
-	}
-	p.field.WithHeight(h)
-}
-
-// Natural height doesn't clear an old scroll offset (including MultiSelect's
-// initial offset for checked items). Huh exposes cursor movement only as keys.
-// Re-anchor on resize only for lists that fit in the dialog, never long lists.
-func (p *choicePicker) revealAll() {
-	current, ok := p.field.Hovered()
-	if !ok || p.field.GetFiltering() {
+		p.field.WithHeight(0)
+		if lipgloss.Height(p.field.View()) > h {
+			p.field.WithHeight(h)
+		}
 		return
 	}
-	p.field.Update(tea.KeyMsg{Type: tea.KeyHome})
-	for i := 1; i < p.rows; i++ {
-		if value, _ := p.field.Hovered(); value == current {
-			break
-		}
-		p.field.Update(tea.KeyMsg{Type: tea.KeyDown})
-	}
+	p.field.WithHeight(h)
+	// Huh populates the viewport on View, then scrolls to the current
+	// choice on a key press. Refresh without moving the selection.
+	p.field.View()
+	p.field.Update(tea.KeyPressMsg{})
 }
 
 func (a *App) updatePicker(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -100,25 +92,32 @@ func (a *App) updatePicker(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.resize(msg.Width, msg.Height)
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		if p.field.GetFiltering() {
+			// Huh's input accepts pastes, but only key presses refilter the list.
+			p.field.Update(msg)
+			_, cmd := p.field.Update(tea.KeyPressMsg{})
+			return a, cmd
+		}
+	case tea.KeyPressMsg:
 		if !p.field.GetFiltering() {
-			switch msg.Type {
-			case tea.KeyEsc:
+			switch {
+			case key.Matches(msg, cancelKey):
 				a.picker = choicePicker{}
 				return a.Update(closeFormMsg{})
-			case tea.KeyEnter:
+			case key.Matches(msg, applyKey):
 				p.field.Update(msg)
 				result := p.result()
 				a.picker = choicePicker{}
 				return a.Update(result)
 			}
-		} else if msg.Type == tea.KeyEsc {
+		} else if key.Matches(msg, cancelKey) {
 			// Huh's first Esc applies the search, the second clears it.
 			p.field.Update(msg)
 		} else if _, ok := p.field.Hovered(); !ok {
-			// Huh v1 permits moving to index -1 in an empty filtered list.
-			switch msg.Type {
-			case tea.KeyEnter, tea.KeyUp, tea.KeyDown, tea.KeyCtrlP, tea.KeyCtrlN, tea.KeyCtrlK, tea.KeyCtrlJ, tea.KeyPgDown, tea.KeyCtrlD:
+			// Huh permits moving to index -1 in an empty filtered list.
+			switch msg.String() {
+			case "enter", "up", "down", "ctrl+p", "ctrl+n", "ctrl+k", "ctrl+j", "pgdown", "ctrl+d":
 				return a, nil
 			}
 		}
@@ -152,8 +151,8 @@ func (a *App) openArchive(ids []string) {
 	a.previousState, a.state = a.state, viewArchive
 }
 
-func (a *App) updateArchive(msg tea.KeyMsg) {
-	if msg.String() != "esc" && msg.String() != "q" {
+func (a *App) updateArchive(msg tea.KeyPressMsg) {
+	if !key.Matches(msg, cancelKey, quitKey) {
 		if _, submit := a.archive.Update(msg); submit == nil {
 			return
 		}

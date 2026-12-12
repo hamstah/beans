@@ -66,7 +66,7 @@ func TestChecklistEmpty(t *testing.T) {
 	a := planningApp(t, &bean.Bean{ID: "one", Title: "One", Body: "```\n- [ ] example\n```"})
 	pressKeys(a, "x")
 	if a.finder != nil || a.list.statusMessage == "" {
-		t.Fatalf("expected feedback instead of a picker for a literal example: %s", a.View())
+		t.Fatalf("expected feedback instead of a picker for a literal example: %s", a.View().Content)
 	}
 }
 
@@ -80,7 +80,7 @@ func TestChecklistStaleSelection(t *testing.T) {
 	a.Update(beansChangedMsg{})
 	pressKeys(a, "enter")
 	if b, err := a.core.Get("one"); err != nil || b.Body != replacement || a.list.statusMessage == "" {
-		t.Fatalf("stale selection wasn't rejected: %+v, %v, %s", b, err, a.View())
+		t.Fatalf("stale selection wasn't rejected: %+v, %v, %s", b, err, a.View().Content)
 	}
 }
 
@@ -101,7 +101,7 @@ func TestChecklistUnwatchedEdit(t *testing.T) {
 			}
 			pressKeys(a, "enter")
 			if data, err := os.ReadFile(path); err != nil || string(data) != replacement || a.list.statusMessage == "" {
-				t.Fatalf("disk edit wasn't protected: %q, %v, %s", data, err, a.View())
+				t.Fatalf("disk edit wasn't protected: %q, %v, %s", data, err, a.View().Content)
 			}
 		})
 	}

@@ -1,8 +1,8 @@
 package tui
 
 import (
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
 	"github.com/hmans/beans/pkg/bean"
 )
 
@@ -33,9 +33,9 @@ func (a *App) palette() tea.Cmd {
 			a.syncLayout()
 			return nil
 		}
-		k := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(shortcut)}
+		k := tea.KeyPressMsg{Text: shortcut, Code: []rune(shortcut)[0]}
 		if shortcut == "enter" {
-			k = tea.KeyMsg{Type: tea.KeyEnter}
+			k = tea.KeyPressMsg{Code: tea.KeyEnter}
 		}
 		_, cmd := a.Update(k)
 		return cmd

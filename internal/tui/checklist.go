@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/hmans/beans/pkg/beangraph/model"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"

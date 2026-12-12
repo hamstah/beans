@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/viewport"
+	"charm.land/bubbles/v2/viewport"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
@@ -18,7 +18,7 @@ type previewModel struct {
 }
 
 func newPreviewModel(b *bean.Bean, width, height int) previewModel {
-	vp := viewport.New(max(1, width-4), max(1, height-2))
+	vp := viewport.New(viewport.WithWidth(max(1, width-4)), viewport.WithHeight(max(1, height-2)))
 	m := previewModel{bean: b, viewport: vp}
 	if b == nil {
 		m.viewport.SetContent(ui.Muted.Render("No bean selected"))
@@ -30,12 +30,12 @@ func newPreviewModel(b *bean.Bean, width, height int) previewModel {
 	} else if b.CreatedAt != nil {
 		heading += helpStyle.Render(" · created " + relativeAge(*b.CreatedAt, time.Now()))
 	}
-	lines := []string{heading, ansi.Wrap(ui.Bold.Render(detailLine(b.Title)), vp.Width, ""), beanMetadata(b)}
+	lines := []string{heading, ansi.Wrap(ui.Bold.Render(detailLine(b.Title)), vp.Width(), ""), beanMetadata(b)}
 	if len(b.Tags) > 0 {
 		lines = append(lines, ui.RenderTags(b.Tags))
 	}
-	lines = append(lines, "", renderMarkdownBody(b.Body, vp.Width))
-	m.viewport.SetContent(ansi.Hardwrap(strings.Join(lines, "\n"), vp.Width, true))
+	lines = append(lines, "", renderMarkdownBody(b.Body, vp.Width()))
+	m.viewport.SetContent(ansi.Hardwrap(strings.Join(lines, "\n"), vp.Width(), true))
 	return m
 }
 
@@ -73,7 +73,7 @@ func (a *App) planningWidth() int {
 func (a *App) syncLayout() {
 	width := a.planningWidth()
 	a.list.resize(width, a.panelHeight())
-	a.list.filter.Width = max(1, width-4)
+	a.list.filter.SetWidth(max(1, width-4))
 	w := a.previewWidth()
 	if w == 0 || a.height < 7 {
 		a.preview = previewModel{}
@@ -81,13 +81,13 @@ func (a *App) syncLayout() {
 	}
 	b := a.list.current()
 	old := &a.preview
-	if old.bean == b && old.viewport.Width == w-4 && old.viewport.Height == a.panelHeight()-2 {
+	if old.bean == b && old.viewport.Width() == w-4 && old.viewport.Height() == a.panelHeight()-2 {
 		return
 	}
 	next := newPreviewModel(b, w, a.panelHeight())
 	if old.bean != nil && b != nil && old.bean.ID == b.ID {
 		next.focused = old.focused
-		next.viewport.SetYOffset(old.viewport.YOffset)
+		next.viewport.SetYOffset(old.viewport.YOffset())
 	}
 	a.preview = next
 }

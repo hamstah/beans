@@ -7,8 +7,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beancore"
@@ -16,7 +16,7 @@ import (
 	"github.com/hmans/beans/pkg/config"
 )
 
-func detailResolver(t *testing.T, cfg *config.Config, beans ...*bean.Bean) *beangraph.CoreResolver {
+func detailSnapshot(t *testing.T, cfg *config.Config, beans ...*bean.Bean) *listModel {
 	t.Helper()
 	core := beancore.New(t.TempDir(), cfg)
 	t.Cleanup(func() { core.Close() })
@@ -25,7 +25,11 @@ func detailResolver(t *testing.T, cfg *config.Config, beans ...*bean.Bean) *bean
 			t.Fatal(err)
 		}
 	}
-	return &beangraph.CoreResolver{Core: core}
+	list := newListModel(&beangraph.CoreResolver{Core: core}, cfg)
+	if err := list.reload(""); err != nil {
+		t.Fatal(err)
+	}
+	return &list
 }
 
 func TestMarkdownReferences(t *testing.T) {
@@ -63,9 +67,9 @@ func TestMarkdownReferences(t *testing.T) {
 			for _, id := range tc.ids {
 				beans = append(beans, &bean.Bean{ID: id})
 			}
-			resolver := detailResolver(t, cfg, beans...)
+			snapshot := detailSnapshot(t, cfg, beans...)
 			var ids []string
-			for _, ref := range markdownReferences(tc.body, resolver) {
+			for _, ref := range markdownReferences(tc.body, snapshot.byID) {
 				ids = append(ids, ref.ID)
 			}
 			if !slices.Equal(ids, tc.ids) {
@@ -83,7 +87,7 @@ func TestDetailMetadataAndRelationships(t *testing.T) {
 		Parent: "team-root", Blocking: []string{"team-next", "team-next"}, BlockedBy: []string{"team-prev"},
 		Body: "See team-root, team-main, team-next, team-prev, team-kid1, team-ref1, team-ref1.",
 	}
-	resolver := detailResolver(t, cfg, b,
+	snapshot := detailSnapshot(t, cfg, b,
 		&bean.Bean{ID: "team-root"}, &bean.Bean{ID: "team-next"},
 		&bean.Bean{ID: "team-kid1", Parent: b.ID, Title: "Second child", Status: "todo", Priority: "high"},
 		&bean.Bean{ID: "team-kid2", Parent: b.ID, Title: "First child", Status: "todo", Order: "a0"},
@@ -92,7 +96,7 @@ func TestDetailMetadataAndRelationships(t *testing.T) {
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	updated := created.Add(2 * time.Hour)
 	b.CreatedAt, b.UpdatedAt = &created, &updated
-	m := newDetailModel(b, resolver, cfg, 120, 32)
+	m := newDetailModel(b, snapshot, 120, 32)
 	view := ansi.Strip(m.View())
 	for _, text := range []string{
 		b.Title, b.Status, b.Type, b.Priority, b.Path, "v2", "docs",
@@ -111,16 +115,16 @@ func TestDetailMetadataAndRelationships(t *testing.T) {
 	if len(m.links) != 6 {
 		t.Fatalf("expected 5 explicit relationships and 1 additional reference, got %d links", len(m.links))
 	}
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
-	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil {
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
 		t.Fatal("enter in the description should not follow a link")
 	}
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	for range len(m.links) - 1 {
-		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 9})
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("enter on a Markdown reference did not navigate")
 	}
@@ -134,9 +138,9 @@ func TestDetailFitsTerminal(t *testing.T) {
 	cfg := config.Default()
 	longTitle := strings.Repeat("宽 long title ", 40) + "\nsecond line"
 	ref := &bean.Bean{ID: "custom-ID", Title: longTitle}
-	resolver := detailResolver(t, cfg, ref)
+	snapshot := detailSnapshot(t, cfg, ref)
 	b := &bean.Bean{ID: "main", Title: longTitle, Status: "todo", Body: "custom-ID\n\n" + strings.Repeat("word ", 90) + "tail"}
-	m := newDetailModel(b, resolver, cfg, 0, 0)
+	m := newDetailModel(b, snapshot, 0, 0)
 	for _, size := range []tea.WindowSizeMsg{
 		{Width: 82, Height: 24}, {Width: 25, Height: 14}, {Width: 32, Height: 6},
 		{Width: 9, Height: 3}, {Width: 1, Height: 1}, {Width: 100, Height: 18},
@@ -147,11 +151,11 @@ func TestDetailFitsTerminal(t *testing.T) {
 			if !utf8.ValidString(view) || lipgloss.Width(view) > size.Width || lipgloss.Height(view) > size.Height {
 				t.Fatalf("detail %dx%d exceeds %dx%d or contains invalid UTF-8:\n%s", lipgloss.Width(view), lipgloss.Height(view), size.Width, size.Height, ansi.Strip(view))
 			}
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 		}
 	}
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	if !strings.Contains(ansi.Strip(m.View()), "tail") {
 		t.Error("end of description is unreachable after resizing")
 	}

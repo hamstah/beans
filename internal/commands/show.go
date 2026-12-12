@@ -3,15 +3,20 @@ package commands
 import (
 	"context"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
-	"github.com/charmbracelet/glamour"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beangraph"
+	"charm.land/glamour/v2"
+	"charm.land/glamour/v2/styles"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/hmans/beans/internal/output"
 	"github.com/hmans/beans/internal/ui"
+	"github.com/hmans/beans/pkg/bean"
+	"github.com/hmans/beans/pkg/beangraph"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 var (
@@ -94,21 +99,51 @@ var showCmd = &cobra.Command{
 		}
 
 		// Default: styled human-friendly output
+		out := styledOutput(cmd)
+		var renderer *glamour.TermRenderer
 		for i, b := range beans {
 			if i > 0 {
-				fmt.Println()
-				fmt.Println(ui.Muted.Render(strings.Repeat("═", 60)))
-				fmt.Println()
+				fmt.Fprintln(out)
+				fmt.Fprintln(out, ui.Muted.Render(strings.Repeat("═", 60)))
+				fmt.Fprintln(out)
 			}
-			showStyledBean(b)
+			showStyledHeader(out, b)
+			if b.Body == "" {
+				continue
+			}
+
+			if renderer == nil {
+				var err error
+				renderer, err = newMarkdownRenderer(out)
+				if err != nil {
+					fmt.Fprintf(out, "failed to create renderer: %v\n", err)
+					continue
+				}
+			}
+			rendered, err := renderer.Render(b.Body)
+			if err != nil {
+				fmt.Fprintf(out, "failed to render markdown: %v\n", err)
+				continue
+			}
+			fmt.Fprint(out, rendered)
 		}
 
 		return nil
 	},
 }
 
-// showStyledBean displays a single bean with styled output.
-func showStyledBean(b *bean.Bean) {
+func newMarkdownRenderer(out *colorprofile.Writer) (*glamour.TermRenderer, error) {
+	style := styles.NoTTYStyle
+	if f, ok := out.Forward.(*os.File); ok && out.Profile >= colorprofile.ANSI && term.IsTerminal(int(f.Fd())) {
+		style = styles.DarkStyle
+		if !lipgloss.HasDarkBackground(os.Stdin, f) {
+			style = styles.LightStyle
+		}
+	}
+	return glamour.NewTermRenderer(glamour.WithStandardStyle(style), glamour.WithWordWrap(80))
+}
+
+func showStyledHeader(out io.Writer, b *bean.Bean) {
 	statusCfg := cfg.GetStatus(b.Status)
 	statusColor := "gray"
 	if statusCfg != nil {
@@ -151,11 +186,11 @@ func showStyledBean(b *bean.Bean) {
 	}
 	if b.CreatedAt != nil {
 		header.WriteString("  ")
-		header.WriteString(ui.Muted.Render("created "+b.CreatedAt.Format("2006-01-02 15:04 UTC")))
+		header.WriteString(ui.Muted.Render("created " + b.CreatedAt.Format("2006-01-02 15:04 UTC")))
 	}
 	if b.UpdatedAt != nil {
 		header.WriteString("  ")
-		header.WriteString(ui.Muted.Render("updated "+b.UpdatedAt.Format("2006-01-02 15:04 UTC")))
+		header.WriteString(ui.Muted.Render("updated " + b.UpdatedAt.Format("2006-01-02 15:04 UTC")))
 	}
 	header.WriteString("\n")
 	header.WriteString(ui.Title.Render(b.Title))
@@ -175,27 +210,7 @@ func showStyledBean(b *bean.Bean) {
 		MarginBottom(1).
 		Render(header.String())
 
-	fmt.Println(headerBox)
-
-	// Render the body with Glamour
-	if b.Body != "" {
-		renderer, err := glamour.NewTermRenderer(
-			glamour.WithAutoStyle(),
-			glamour.WithWordWrap(80),
-		)
-		if err != nil {
-			fmt.Printf("failed to create renderer: %v\n", err)
-			return
-		}
-
-		rendered, err := renderer.Render(b.Body)
-		if err != nil {
-			fmt.Printf("failed to render markdown: %v\n", err)
-			return
-		}
-
-		fmt.Print(rendered)
-	}
+	fmt.Fprintln(out, headerBox)
 }
 
 // formatRelationships formats parent and blocks for display.

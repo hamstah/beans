@@ -7,27 +7,28 @@ import (
 	"os/exec"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beangraph/model"
 	"github.com/hmans/beans/pkg/safepath"
 )
 
-func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
+func (a *App) planningKey(msg tea.KeyPressMsg) tea.Cmd {
 	m := &a.list
 	b := m.current()
-	key := msg.String()
+	shortcut := msg.String()
 	if a.pendingKey == "z" {
 		a.pendingKey = ""
-		if key == "R" || key == "M" {
-			m.foldAll(key == "M")
+		if shortcut == "R" || shortcut == "M" {
+			m.foldAll(shortcut == "M")
 			return nil
 		}
 	}
 	if a.pendingKey == "g" {
 		a.pendingKey = ""
-		switch key {
+		switch shortcut {
 		case "t":
 			return func() tea.Msg { return openTagPickerMsg{} }
 		case "g":
@@ -35,48 +36,48 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 	}
-	switch key {
-	case "u":
+	switch {
+	case key.Matches(msg, undoKey):
 		a.undoLast()
-	case "D":
+	case key.Matches(msg, duplicateKey):
 		return a.duplicate(b)
-	case "T":
+	case key.Matches(msg, tagsKey):
 		return a.editTags()
-	case "F":
+	case key.Matches(msg, filtersKey):
 		return a.chooseFilter()
-	case "d":
+	case key.Matches(msg, dependencyKey):
 		return a.dependencies()
-	case "x":
+	case key.Matches(msg, checklistKey):
 		return a.checklist()
-	case "ctrl+p":
+	case key.Matches(msg, jumpKey):
 		return a.findBean()
-	case ":":
+	case key.Matches(msg, paletteKey):
 		return a.palette()
-	case "f":
+	case key.Matches(msg, subtreeKey):
 		m.focusBranch()
-	case "-":
+	case key.Matches(msg, parentJumpKey):
 		if b != nil && b.Parent != "" {
 			a.jumpTo(b.Parent)
 		}
-	case "z":
+	case key.Matches(msg, foldKey):
 		if !a.preview.focused && m.mode != boardMode {
-			m.branchKey(key)
-			a.pendingKey = key
+			m.branchKey(shortcut)
+			a.pendingKey = shortcut
 		}
-	case "1", "2", "3":
+	case key.Matches(msg, viewsKey):
 		a.saved.Selection[m.mode] = m.currentID()
-		m.mode = planningMode(key[0] - '1')
+		m.mode = planningMode(shortcut[0] - '1')
 		m.column = 0
 		m.lanes = nil
 		a.preview.focused = false
 		m.rebuild(a.saved.Selection[m.mode])
-	case "tab":
+	case key.Matches(msg, focusKey):
 		if a.previewWidth() > 0 && b != nil {
 			a.preview.focused = !a.preview.focused
 		} else {
 			a.notify("No preview available · v toggles preview")
 		}
-	case "v":
+	case key.Matches(msg, previewKey):
 		a.saved.HidePreview = a.previewWidth() > 0
 		if !a.saved.HidePreview && a.width < TwoColumnMinWidth {
 			a.saved.PreviewWidth = max(32, a.width*2/5)
@@ -84,9 +85,9 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		if !a.saved.HidePreview && a.previewWidth() == 0 {
 			a.notify("Widen the terminal to show the preview")
 		}
-	case "[", "]":
+	case key.Matches(msg, resizeKey):
 		if w := a.previewWidth(); w > 0 {
-			if key == "[" {
+			if shortcut == "[" {
 				w -= 4
 			} else {
 				w += 4
@@ -94,19 +95,19 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 			a.saved.PreviewWidth = max(32, w)
 			a.saved.PreviewWidth = a.previewWidth()
 		}
-	case "/":
+	case key.Matches(msg, filterKey):
 		a.preview.focused = false
 		m.beforeFilter = m.filter.Value()
 		m.filter.CursorEnd()
 		return m.filter.Focus()
-	case "g":
-		a.pendingKey = key
-	case "A":
+	case shortcut == "g":
+		a.pendingKey = shortcut
+	case key.Matches(msg, archivesKey):
 		m.showArchived = !m.showArchived
 		m.rebuild(m.currentID())
-	case "a":
+	case key.Matches(msg, archiveKey):
 		a.requestArchive(m.targets())
-	case "ctrl+a":
+	case key.Matches(msg, archiveAllKey):
 		var targets []*bean.Bean
 		for i := range m.lanes {
 			for _, row := range m.lanes[i].rows {
@@ -116,7 +117,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 			}
 		}
 		a.requestArchive(targets)
-	case "J", "K":
+	case key.Matches(msg, reorderKey):
 		if b == nil {
 			break
 		}
@@ -129,12 +130,12 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 			break
 		}
 		delta := 1
-		if key == "K" {
+		if shortcut == "K" {
 			delta = -1
 		}
 		a.report(a.moveBean(b, delta, m.mode == boardMode))
 		a.refresh(b.ID)
-	case "H", "L":
+	case key.Matches(msg, shiftKey):
 		if b == nil || m.mode == treeMode {
 			break
 		}
@@ -147,7 +148,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 			break
 		}
 		i := m.column + 1
-		if key == "H" {
+		if shortcut == "H" {
 			i = m.column - 1
 		}
 		if i >= 0 && i < len(m.lanes) {
@@ -155,29 +156,29 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 			order := ""
 			a.batch([]string{b.ID}, func(id string) error { return a.updateBean(id, model.UpdateBeanInput{Status: &status, Order: &order}) })
 		}
-	case "c":
+	case shortcut == "c":
 		return a.resumeDraft()
-	case "C":
+	case shortcut == "C":
 		return a.createChild(b)
-	case "E":
+	case key.Matches(msg, editKey):
 		if b != nil {
 			return a.openForm(b)
 		}
-	case "e":
+	case key.Matches(msg, editorKey):
 		if b != nil {
 			return a.openEditor(openEditorMsg{b.ID, b.Path})
 		}
-	case "enter":
+	case key.Matches(msg, openKey):
 		if b != nil {
 			return func() tea.Msg { return selectBeanMsg{b} }
 		}
-	case "b":
+	case key.Matches(msg, blockingKey):
 		if b != nil {
 			return func() tea.Msg {
 				return openBlockingPickerMsg{beanID: b.ID, beanTitle: b.Title, currentBlocking: b.Blocking}
 			}
 		}
-	case "p", "s", "t", "P", "y":
+	case key.Matches(msg, parentKey, statusKey, typeKey, priorityKey, copyKey):
 		targets := m.targets()
 		if len(targets) == 0 {
 			break
@@ -186,7 +187,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		for i, t := range targets {
 			ids[i] = t.ID
 		}
-		if key == "y" {
+		if shortcut == "y" {
 			a.copyIDs(ids)
 			break
 		}
@@ -195,7 +196,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 			first = &bean.Bean{Title: fmt.Sprintf("%d selected beans", len(ids))}
 		}
 		return func() tea.Msg {
-			switch key {
+			switch shortcut {
 			case "s":
 				return openStatusPickerMsg{beanIDs: ids, beanTitle: first.Title, currentStatus: first.Status}
 			case "t":
@@ -212,7 +213,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		}
 	default:
 		if a.preview.focused {
-			if key == "esc" {
+			if shortcut == "esc" {
 				a.preview.focused = false
 				break
 			}

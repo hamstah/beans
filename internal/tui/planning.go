@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beangraph/model"
@@ -38,8 +38,8 @@ func (a *App) prompt(title, initial string, onSave func(string) error) tea.Cmd {
 }
 func (a *App) updatePrompt(msg tea.Msg) tea.Cmd {
 	p := a.dialog
-	if k, ok := msg.(tea.KeyMsg); ok {
-		switch k.Type {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		switch k.Code {
 		case tea.KeyEsc:
 			a.dialog = nil
 			return nil

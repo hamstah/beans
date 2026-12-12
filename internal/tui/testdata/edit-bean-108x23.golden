@@ -1,0 +1,23 @@
+ 1 Tree   2 Backlog   3 Board
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ● Beans (4)                                                                                              │
+│                                                                                                          │
+│  ╭────────────────────────────────────────────────────────────────────────────────────────────────────╮  │
+│┃ │ Edit Bean · ride                                                                                   │  │
+│  │ ┃ Title                                                             Type                           │  │
+│  │ ┃ > Plan a ride                                                     epic                           │  │
+│  │   Description                                                       Status                         │  │
+│  │   ## Route                                                          todo                           │  │
+│  │                                                                     Priority                       │  │
+│  │   - [ ] Pick a trail                                                None                           │  │
+│  │   - [x] Check the weather                                           Parent                         │  │
+│  │                                                                     > Bean ID (optional)           │  │
+│  │                                                                     Tags                           │  │
+│  │                                                                     > Comma-separated tags         │  │
+│  │ ctrl+s save · esc cancel · tab next · shift+tab back · ←/→ choose                                  │  │
+│  ╰────────────────────────────────────────────────────────────────────────────────────────────────────╯  │
+│                                                                                                          │
+│                                                                                                          │
+│                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+h/l collapse / expand · enter open · / filter · ? help · c/C create/child · E form · e editor · space mark

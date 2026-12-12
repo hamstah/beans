@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/hmans/beans/pkg/bean"
 )
 
@@ -66,11 +66,11 @@ func TestSavedFilterRoundTrip(t *testing.T) {
 	a.chooseFilter()
 	pressKeys(a, "Ready", "enter")
 	if rows := a.list.lanes[0].rows; len(rows) != 1 || rows[0].Bean.ID != "match" {
-		t.Fatal(a.View())
+		t.Fatal(a.View().Content)
 	}
 	a.chooseFilter()
 	pressKeys(a, "Save current")
-	a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	pressKeys(a, "  delete  ", "enter")
 	path, err := statePath(a.core.Root())
 	if err != nil {
@@ -86,7 +86,7 @@ func TestSavedFilterRoundTrip(t *testing.T) {
 	b.Init()
 	b.Update(tea.WindowSizeMsg{Width: 132, Height: 22})
 	if b.list.currentID() != "match" || b.list.filterLabel() != "Ready to work" {
-		t.Fatal(b.View())
+		t.Fatal(b.View().Content)
 	}
 	pressKeys(b, "esc", "3")
 	if b.list.filtered() {
@@ -98,7 +98,7 @@ func TestSavedFilterRoundTrip(t *testing.T) {
 	b.chooseFilter()
 	pressKeys(b, "Saved: delete", "enter")
 	if b.list.mode != boardMode || len(b.list.lanes[0].rows) != 1 || len(b.list.lanes[1].rows) != 0 || b.list.currentID() != "match" {
-		t.Fatal(b.View())
+		t.Fatal(b.View().Content)
 	}
 	b.chooseFilter()
 	pressKeys(b, "Clear preset", "enter")

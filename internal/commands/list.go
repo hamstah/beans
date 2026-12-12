@@ -6,37 +6,37 @@ import (
 	"os"
 	"sort"
 
+	"github.com/hmans/beans/internal/output"
+	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beangraph"
 	"github.com/hmans/beans/pkg/beangraph/model"
 	"github.com/hmans/beans/pkg/config"
-	"github.com/hmans/beans/internal/output"
-	"github.com/hmans/beans/internal/ui"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
 
 var (
-	listJSON       bool
-	listSearch     string
-	listStatus     []string
-	listNoStatus   []string
-	listType       []string
-	listNoType     []string
-	listPriority   []string
-	listNoPriority []string
-	listTag        []string
-	listNoTag      []string
+	listJSON        bool
+	listSearch      string
+	listStatus      []string
+	listNoStatus    []string
+	listType        []string
+	listNoType      []string
+	listPriority    []string
+	listNoPriority  []string
+	listTag         []string
+	listNoTag       []string
 	listHasParent   bool
 	listNoParent    bool
 	listParentID    string
 	listHasBlocking bool
 	listNoBlocking  bool
 	listIsBlocked   bool
-	listReady      bool
-	listQuiet      bool
-	listSort       string
-	listFull       bool
+	listReady       bool
+	listQuiet       bool
+	listSort        string
+	listFull        bool
 )
 
 var listCmd = &cobra.Command{
@@ -162,8 +162,9 @@ Search Syntax (--search/-S):
 		// Build tree
 		tree := ui.BuildTree(beans, allBeans, sortFn, implicitStatuses)
 
+		out := styledOutput(cmd)
 		if len(tree) == 0 {
-			fmt.Println(ui.Muted.Render("No beans found. Create one with: beans new <title>"))
+			fmt.Fprintln(out, ui.Muted.Render("No beans found. Create one with: beans new <title>"))
 			return nil
 		}
 
@@ -191,7 +192,7 @@ Search Syntax (--search/-S):
 			termWidth = w
 		}
 
-		fmt.Print(ui.RenderTree(tree, cfg, maxIDWidth, hasTags, termWidth))
+		fmt.Fprint(out, ui.RenderTree(tree, cfg, maxIDWidth, hasTags, termWidth))
 		return nil
 	},
 }

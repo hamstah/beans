@@ -7,11 +7,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/paginator"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/paginator"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
@@ -69,8 +70,14 @@ func newListModel(resolver *beangraph.CoreResolver, cfg *config.Config) listMode
 	filter := textinput.New()
 	filter.Prompt = "/ "
 	filter.Placeholder = "Title, ID, type, status or tag"
-	filter.PromptStyle = listTitleStyle
+	styleFilter(&filter)
 	return listModel{resolver: resolver, config: cfg, selectedBeans: make(map[string]bool), filter: filter}
+}
+
+func styleFilter(filter *textinput.Model) {
+	styles := filter.Styles()
+	styles.Focused.Prompt = listTitleStyle
+	filter.SetStyles(styles)
 }
 
 func isArchived(b *bean.Bean) bool {
@@ -240,8 +247,8 @@ func (m *listModel) indexLanes(id string) {
 func (m *listModel) updateFilter(msg tea.Msg) tea.Cmd {
 	old := m.filter.Value()
 	var cmd tea.Cmd
-	if key, ok := msg.(tea.KeyMsg); ok && (key.Type == tea.KeyEnter || key.Type == tea.KeyEsc) {
-		if key.Type == tea.KeyEsc {
+	if k, ok := msg.(tea.KeyPressMsg); ok && key.Matches(k, applyKey, cancelKey) {
+		if key.Matches(k, cancelKey) {
 			m.filter.SetValue(m.beforeFilter)
 		}
 		m.filter.Blur()
@@ -270,10 +277,11 @@ func (m *listModel) targets() []*bean.Bean {
 	return result
 }
 
-func (m *listModel) navigate(msg tea.KeyMsg) tea.Cmd {
+func (m *listModel) navigate(msg tea.KeyPressMsg) tea.Cmd {
 	l := &m.lanes[m.column]
-	switch key := msg.String(); key {
-	case "left", "h", "right", "l", "z":
+	switch {
+	case key.Matches(msg, branchKey, foldKey):
+		key := msg.String()
 		if m.mode == treeMode || (m.mode == backlogMode && key == "z") {
 			m.branchKey(key)
 		} else if key == "left" || key == "h" {
@@ -281,7 +289,7 @@ func (m *listModel) navigate(msg tea.KeyMsg) tea.Cmd {
 		} else if key == "right" || key == "l" {
 			m.column = min(len(m.lanes)-1, m.column+1)
 		}
-	case " ":
+	case key.Matches(msg, markKey):
 		if b := m.current(); b != nil {
 			if m.selectedBeans[b.ID] {
 				delete(m.selectedBeans, b.ID)
@@ -291,7 +299,7 @@ func (m *listModel) navigate(msg tea.KeyMsg) tea.Cmd {
 			l.page = nil
 			l.control.CursorDown()
 		}
-	case "esc", "backspace":
+	case key.Matches(msg, clearKey):
 		if len(m.selectedBeans) > 0 {
 			clear(m.selectedBeans)
 			for i := range m.lanes {
@@ -365,7 +373,7 @@ func selectedRowStyle(width int) lipgloss.Style {
 	// Nested field colors end with an ANSI reset that also clears the row background.
 	return lipgloss.NewStyle().Transform(ansi.Strip).
 		Border(lipgloss.ThickBorder(), false, false, false, true).
-		BorderForeground(accent).PaddingLeft(1).Width(width - 1).Background(selection)
+		BorderForeground(accent).PaddingLeft(1).Width(width).Background(selection)
 }
 
 func laneDelegate(board, active bool, width, height int) list.DefaultDelegate {
@@ -485,7 +493,7 @@ func (m *listModel) view(width, height int, focused bool) (string, string) {
 		if height >= 12 {
 			heading += "\n"
 		}
-		frame := panelFrame(focused && l.active).Width(w).Height(height - 2).MaxHeight(height)
+		frame := panelFrame(focused && l.active).Width(w + 2).Height(height).MaxHeight(height)
 		parts = append(parts, frame.Render(heading+"\n"+m.laneView(l)))
 	}
 	return m.header(width), lipgloss.JoinHorizontal(lipgloss.Top, parts...)

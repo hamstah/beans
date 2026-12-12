@@ -2,9 +2,10 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 // Color palette
@@ -20,8 +21,8 @@ var (
 	ColorCyan      = lipgloss.Color("14")      // Bright Cyan (ANSI)
 )
 
-// NamedColors maps color names to lipgloss colors.
-var NamedColors = map[string]lipgloss.Color{
+// NamedColors maps color names to palette colors.
+var NamedColors = map[string]color.Color{
 	"green":  ColorSuccess,
 	"yellow": ColorWarning,
 	"red":    ColorDanger,
@@ -32,12 +33,12 @@ var NamedColors = map[string]lipgloss.Color{
 	"cyan":   ColorCyan,
 }
 
-// ResolveColor converts a color name or hex code to a lipgloss.Color.
-func ResolveColor(color string) lipgloss.Color {
-	if strings.HasPrefix(color, "#") {
-		return lipgloss.Color(color)
+// ResolveColor converts a color name or hex code to a color.
+func ResolveColor(name string) color.Color {
+	if strings.HasPrefix(name, "#") {
+		return lipgloss.Color(name)
 	}
-	if c, ok := NamedColors[strings.ToLower(color)]; ok {
+	if c, ok := NamedColors[strings.ToLower(name)]; ok {
 		return c
 	}
 	return ColorMuted
@@ -347,23 +348,23 @@ func RenderPrioritySymbol(priority, color string) string {
 
 // BeanRowConfig holds configuration for rendering a bean row
 type BeanRowConfig struct {
-	StatusColor   string
-	TypeColor     string
-	PriorityColor string
-	Priority      string // Priority value (critical, high, normal, low, deferred)
-	IsArchive     bool
-	MaxTitleWidth int  // 0 means no truncation
-	ShowCursor    bool // Show selection cursor
-	IsSelected    bool
-	IsMarked      bool     // Marked for multi-select batch operations
-	Tags          []string // Tags to display (optional)
-	ShowTags      bool     // Whether to show tags column
-	TagsColWidth  int      // Width of tags column (0 = default)
-	MaxTags       int      // Max tags to show (0 = default of 1)
-	TreePrefix      string   // Tree prefix (e.g., "├─" or "  └─") to prepend to ID
-	Dimmed          bool     // Render row dimmed (for unmatched ancestor beans in tree)
-	IDColWidth      int      // Width of ID column (0 = default of ColWidthID)
-	UseFullNames    bool     // Use full type/status names instead of single-char abbreviations
+	StatusColor    string
+	TypeColor      string
+	PriorityColor  string
+	Priority       string // Priority value (critical, high, normal, low, deferred)
+	IsArchive      bool
+	MaxTitleWidth  int  // 0 means no truncation
+	ShowCursor     bool // Show selection cursor
+	IsSelected     bool
+	IsMarked       bool     // Marked for multi-select batch operations
+	Tags           []string // Tags to display (optional)
+	ShowTags       bool     // Whether to show tags column
+	TagsColWidth   int      // Width of tags column (0 = default)
+	MaxTags        int      // Max tags to show (0 = default of 1)
+	TreePrefix     string   // Tree prefix (e.g., "├─" or "  └─") to prepend to ID
+	Dimmed         bool     // Render row dimmed (for unmatched ancestor beans in tree)
+	IDColWidth     int      // Width of ID column (0 = default of ColWidthID)
+	UseFullNames   bool     // Use full type/status names instead of single-char abbreviations
 	ImplicitStatus string   // Implicit terminal status from an ancestor (e.g., "scrapped")
 }
 
@@ -381,7 +382,7 @@ type ResponsiveColumns struct {
 	Status            int
 	Type              int
 	Tags              int
-	MaxTags           int  // How many tags to show
+	MaxTags           int // How many tags to show
 	ShowTags          bool
 	UseFullTypeStatus bool // Use full names instead of single-char abbreviations
 }
@@ -455,11 +456,11 @@ func CalculateResponsiveColumns(totalWidth int, hasTags bool) ResponsiveColumns 
 
 // RenderBeanRow renders a bean with the standard CLI type abbreviation.
 func RenderBeanRow(id, status, typeName, title string, cfg BeanRowConfig) string {
-	return RenderRowWithIcon(id,status,typeName,ShortType(typeName),title,cfg)
+	return RenderRowWithIcon(id, status, typeName, ShortType(typeName), title, cfg)
 }
 
 // RenderRowWithIcon uses a compact glyph in narrow columns and a full name otherwise.
-func RenderRowWithIcon(id,status,typeName,icon,title string,cfg BeanRowConfig) string {
+func RenderRowWithIcon(id, status, typeName, icon, title string, cfg BeanRowConfig) string {
 	// Column styles - use responsive widths if provided
 	idColWidth := ColWidthID
 	if cfg.IDColWidth > 0 {

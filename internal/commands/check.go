@@ -3,12 +3,13 @@ package commands
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 
-	"github.com/spf13/cobra"
+	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/beancore"
 	"github.com/hmans/beans/pkg/config"
-	"github.com/hmans/beans/internal/ui"
+	"github.com/spf13/cobra"
 )
 
 var (
@@ -39,18 +40,20 @@ Note: Cycles cannot be auto-fixed and require manual intervention.`,
 		var fixed int
 
 		// === Configuration checks ===
+		var out io.Writer
 		if !checkJSON {
-			fmt.Println(ui.Bold.Render("Configuration"))
+			out = styledOutput(cmd)
+			fmt.Fprintln(out, ui.Bold.Render("Configuration"))
 		}
 
 		// 1. Check statuses are defined (always true since hardcoded)
 		if !checkJSON {
-			fmt.Printf("  %s Statuses defined (%d hardcoded)\n", ui.Success.Render("✓"), len(config.DefaultStatuses))
+			fmt.Fprintf(out, "  %s Statuses defined (%d hardcoded)\n", ui.Success.Render("✓"), len(config.DefaultStatuses))
 		}
 
 		// 2. Check default_status exists in statuses (always true since hardcoded)
 		if !checkJSON {
-			fmt.Printf("  %s Default status '%s' exists\n", ui.Success.Render("✓"), cfg.GetDefaultStatus())
+			fmt.Fprintf(out, "  %s Default status '%s' exists\n", ui.Success.Render("✓"), cfg.GetDefaultStatus())
 		}
 
 		// 2b. Check default_type is a valid hardcoded type
@@ -58,7 +61,7 @@ Note: Cycles cannot be auto-fixed and require manual intervention.`,
 			configErrors = append(configErrors, fmt.Sprintf("default_type '%s' is not a valid type", cfg.GetDefaultType()))
 		} else if cfg.GetDefaultType() != "" {
 			if !checkJSON {
-				fmt.Printf("  %s Default type '%s' is valid\n", ui.Success.Render("✓"), cfg.GetDefaultType())
+				fmt.Fprintf(out, "  %s Default type '%s' is valid\n", ui.Success.Render("✓"), cfg.GetDefaultType())
 			}
 		}
 
@@ -67,7 +70,7 @@ Note: Cycles cannot be auto-fixed and require manual intervention.`,
 			configErrors = append(configErrors, fmt.Sprintf("agent.default_effort '%s' is not valid (use low, medium, high, or max)", effort))
 		} else if effort != "" {
 			if !checkJSON {
-				fmt.Printf("  %s Default effort '%s' is valid\n", ui.Success.Render("✓"), effort)
+				fmt.Fprintf(out, "  %s Default effort '%s' is valid\n", ui.Success.Render("✓"), effort)
 			}
 		}
 
@@ -85,7 +88,7 @@ Note: Cycles cannot be auto-fixed and require manual intervention.`,
 				}
 			}
 			if colorErrors == 0 {
-				fmt.Printf("  %s All status colors valid\n", ui.Success.Render("✓"))
+				fmt.Fprintf(out, "  %s All status colors valid\n", ui.Success.Render("✓"))
 			}
 		}
 
@@ -103,21 +106,21 @@ Note: Cycles cannot be auto-fixed and require manual intervention.`,
 				}
 			}
 			if typeColorErrors == 0 {
-				fmt.Printf("  %s All type colors valid\n", ui.Success.Render("✓"))
+				fmt.Fprintf(out, "  %s All type colors valid\n", ui.Success.Render("✓"))
 			}
 		}
 
 		// Print config errors in human-readable mode
 		if !checkJSON {
 			for _, e := range configErrors {
-				fmt.Printf("  %s %s\n", ui.Danger.Render("✗"), e)
+				fmt.Fprintf(out, "  %s %s\n", ui.Danger.Render("✗"), e)
 			}
 		}
 
 		// === Bean link checks ===
 		if !checkJSON {
-			fmt.Println()
-			fmt.Println(ui.Bold.Render("Bean Links"))
+			fmt.Fprintln(out)
+			fmt.Fprintln(out, ui.Bold.Render("Bean Links"))
 		}
 
 		linkResult := core.CheckAllLinks()
@@ -132,10 +135,10 @@ Note: Cycles cannot be auto-fixed and require manual intervention.`,
 
 			if !checkJSON {
 				for _, bl := range linkResult.BrokenLinks {
-					fmt.Printf("  %s %s: removed broken link %s:%s\n", ui.Success.Render("✓"), bl.BeanID, bl.LinkType, bl.Target)
+					fmt.Fprintf(out, "  %s %s: removed broken link %s:%s\n", ui.Success.Render("✓"), bl.BeanID, bl.LinkType, bl.Target)
 				}
 				for _, sl := range linkResult.SelfLinks {
-					fmt.Printf("  %s %s: removed self-reference in %s link\n", ui.Success.Render("✓"), sl.BeanID, sl.LinkType)
+					fmt.Fprintf(out, "  %s %s: removed self-reference in %s link\n", ui.Success.Render("✓"), sl.BeanID, sl.LinkType)
 				}
 			}
 
@@ -145,10 +148,10 @@ Note: Cycles cannot be auto-fixed and require manual intervention.`,
 		} else if !checkJSON {
 			// Report issues without fixing
 			for _, bl := range linkResult.BrokenLinks {
-				fmt.Printf("  %s %s: broken link %s:%s\n", ui.Danger.Render("✗"), bl.BeanID, bl.LinkType, bl.Target)
+				fmt.Fprintf(out, "  %s %s: broken link %s:%s\n", ui.Danger.Render("✗"), bl.BeanID, bl.LinkType, bl.Target)
 			}
 			for _, sl := range linkResult.SelfLinks {
-				fmt.Printf("  %s %s: self-reference in %s link\n", ui.Danger.Render("✗"), sl.BeanID, sl.LinkType)
+				fmt.Fprintf(out, "  %s %s: self-reference in %s link\n", ui.Danger.Render("✗"), sl.BeanID, sl.LinkType)
 			}
 		}
 
@@ -156,16 +159,16 @@ Note: Cycles cannot be auto-fixed and require manual intervention.`,
 		if !checkJSON {
 			for _, c := range linkResult.Cycles {
 				if checkFix {
-					fmt.Printf("  %s Cannot auto-fix cycle: %s (via %s)\n", ui.Warning.Render("!"), formatCycle(c.Path), c.LinkType)
+					fmt.Fprintf(out, "  %s Cannot auto-fix cycle: %s (via %s)\n", ui.Warning.Render("!"), formatCycle(c.Path), c.LinkType)
 				} else {
-					fmt.Printf("  %s Circular dependency: %s (via %s)\n", ui.Danger.Render("✗"), formatCycle(c.Path), c.LinkType)
+					fmt.Fprintf(out, "  %s Circular dependency: %s (via %s)\n", ui.Danger.Render("✗"), formatCycle(c.Path), c.LinkType)
 				}
 			}
 		}
 
 		// Show success if no issues
 		if !checkJSON && !linkResult.HasIssues() && fixed == 0 {
-			fmt.Printf("  %s No link issues found\n", ui.Success.Render("✓"))
+			fmt.Fprintf(out, "  %s No link issues found\n", ui.Success.Render("✓"))
 		}
 
 		// === Summary ===
@@ -181,18 +184,18 @@ Note: Cycles cannot be auto-fixed and require manual intervention.`,
 			data, _ := json.MarshalIndent(result, "", "  ")
 			fmt.Println(string(data))
 		} else {
-			fmt.Println()
+			fmt.Fprintln(out)
 			if totalIssues == 0 && fixed == 0 {
-				fmt.Println(ui.Success.Render("All checks passed"))
+				fmt.Fprintln(out, ui.Success.Render("All checks passed"))
 			} else if totalIssues == 0 && fixed > 0 {
-				fmt.Println(ui.Success.Render(fmt.Sprintf("Fixed %d issue(s)", fixed)))
+				fmt.Fprintln(out, ui.Success.Render(fmt.Sprintf("Fixed %d issue(s)", fixed)))
 			} else if fixed > 0 {
 				// Some issues fixed, some remain (cycles)
-				fmt.Println(ui.Warning.Render(fmt.Sprintf("Fixed %d issue(s), %d require manual intervention", fixed, totalIssues)))
+				fmt.Fprintln(out, ui.Warning.Render(fmt.Sprintf("Fixed %d issue(s), %d require manual intervention", fixed, totalIssues)))
 			} else if totalIssues == 1 {
-				fmt.Println(ui.Danger.Render("1 issue found"))
+				fmt.Fprintln(out, ui.Danger.Render("1 issue found"))
 			} else {
-				fmt.Println(ui.Danger.Render(fmt.Sprintf("%d issues found", totalIssues)))
+				fmt.Fprintln(out, ui.Danger.Render(fmt.Sprintf("%d issues found", totalIssues)))
 			}
 		}
 

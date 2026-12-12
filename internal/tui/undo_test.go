@@ -46,7 +46,7 @@ func TestUndoCreateIsOneStep(t *testing.T) {
 	pressKeys(a, "c", "Draft", "ctrl+s")
 	created := a.list.current()
 	if created == nil || created.Title != "Draft" {
-		t.Fatal(a.View())
+		t.Fatal(a.View().Content)
 	}
 	pressKeys(a, "u", "u")
 	if _, err := a.core.Get(created.ID); !errors.Is(err, beancore.ErrNotFound) {
@@ -56,7 +56,7 @@ func TestUndoCreateIsOneStep(t *testing.T) {
 		t.Fatalf("created file was not removed: %v", err)
 	}
 	if b := a.list.current(); b == nil || b.ID != "one" || b.Status != "completed" {
-		t.Fatal(a.View())
+		t.Fatal(a.View().Content)
 	}
 }
 
@@ -65,7 +65,7 @@ func TestUndoCreateProtectsIncomingLinks(t *testing.T) {
 	pressKeys(a, "c", "New", "ctrl+t")
 	created := a.list.current()
 	if created == nil {
-		t.Fatal(a.View())
+		t.Fatal(a.View().Content)
 	}
 	if err := a.core.Create(&bean.Bean{ID: "ref", Title: "Reference", Blocking: []string{created.ID}}); err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestUndoArchiveToOriginalPath(t *testing.T) {
 	a := planningApp(t, &bean.Bean{ID: "done", Title: "Done", Status: "completed", Path: path})
 	pressKeys(a, "a", "y")
 	if !a.core.IsArchived("done") {
-		t.Fatal(a.View())
+		t.Fatal(a.View().Content)
 	}
 	original := filepath.Join(a.core.Root(), path)
 	if err := os.WriteFile(original, []byte("other file"), 0644); err != nil {
@@ -96,7 +96,7 @@ func TestUndoArchiveToOriginalPath(t *testing.T) {
 	}
 	pressKeys(a, "u")
 	if b := a.list.current(); b == nil || b.Path != path {
-		t.Fatal(a.View())
+		t.Fatal(a.View().Content)
 	}
 	if data, err := os.ReadFile(original); err != nil || !strings.Contains(string(data), "title: Done") {
 		t.Fatalf("archive not restored: %s, %v", data, err)
@@ -116,7 +116,7 @@ func TestUndoOrderRun(t *testing.T) {
 		}
 	}
 	if a.list.currentID() != "b" {
-		t.Fatal(a.View())
+		t.Fatal(a.View().Content)
 	}
 }
 

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hmans/beans/pkg/config"
-	"github.com/hmans/beans/pkg/beangraph"
-	"github.com/hmans/beans/pkg/beangraph/model"
 	"github.com/hmans/beans/internal/output"
 	"github.com/hmans/beans/internal/ui"
+	"github.com/hmans/beans/pkg/beangraph"
+	"github.com/hmans/beans/pkg/beangraph/model"
+	"github.com/hmans/beans/pkg/config"
 	"github.com/spf13/cobra"
 )
 
@@ -109,7 +109,7 @@ var createCmd = &cobra.Command{
 			return output.Success(b, "Bean created")
 		}
 
-		fmt.Println(ui.Success.Render("Created ") + ui.ID.Render(b.ID) + " " + ui.Muted.Render(b.Path))
+		fmt.Fprintln(styledOutput(cmd), ui.Success.Render("Created ")+ui.ID.Render(b.ID)+" "+ui.Muted.Render(b.Path))
 		return nil
 	},
 }

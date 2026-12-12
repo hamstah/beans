@@ -1,0 +1,19 @@
+ 1 Tree   2 Backlog   3 Board
+╭──────────────────────────╮ ╭──────────────────────────╮ ╭────────────────────────────╮ ╭─────────────────────────────────────────────────────────╮
+│ ● Todo (2)               │ │ ● In Progress (1)        │ │ ● Completed (1)            │ │ map                                                     │
+│                          │ │                          │ │                            │ │ Choose the trail                                        │
+│┃ ← blocked  Choose the t…│ │  → 1  Charge GPS         │ │  Check weather             │ │ ● todo · task · high                                    │
+│┃ ! map · □ task          │ │  gps · □ task            │ │  forecast · □ task         │ │  outdoors                                               │
+│                          │ │                          │ │                            │ │                                                         │
+│  1/2  Plan a ride        │ │                          │ │                            │ │ No description                                          │
+│  ride · ◆ epic           │ │                          │ │                            │ │                                                         │
+│                          │ │                          │ │                            │ │                                                         │
+│                          │ │                          │ │                            │ │                                                         │
+│                          │ │                          │ │                            │ │                                                         │
+│                          │ │                          │ │                            │ │                                                         │
+│                          │ │                          │ │                            │ │                                                         │
+│                          │ │                          │ │                            │ │                                                         │
+│                          │ │                          │ │                            │ │                                                         │
+│                          │ │                          │ │                            │ │                                                         │
+╰──────────────────────────╯ ╰──────────────────────────╯ ╰────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
+h/l column · j/k navigate · ? help · H/L move column · J/K reorder · / filter · enter open · c/C create/child · E form · q quit

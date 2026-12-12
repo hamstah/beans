@@ -1,6 +1,6 @@
 package tui
 
-import "github.com/charmbracelet/bubbles/key"
+import "charm.land/bubbles/v2/key"
 
 func binding(keys, desc string, aliases ...string) key.Binding {
 	if len(aliases) == 0 {
@@ -10,6 +10,9 @@ func binding(keys, desc string, aliases ...string) key.Binding {
 }
 
 var (
+	findParentKey        = binding("ctrl+p", "find parent")
+	descriptionEditorKey = binding("ctrl+e", "editor")
+
 	viewsKey             = binding("1/2/3", "tree / backlog / board", "1", "2", "3")
 	moveKey              = binding("j/k", "navigate", "j", "k", "down", "up")
 	columnKey            = binding("h/l", "column", "h", "l", "left", "right")
@@ -28,7 +31,7 @@ var (
 	todoKey              = binding("ctrl+t", "create todo")
 	highlightedParentKey = binding("alt+p", "use highlighted parent")
 	editorKey            = binding("e", "editor")
-	markKey              = binding("space", "mark", " ")
+	markKey              = binding("space", "mark")
 	statusKey            = binding("s", "status")
 	typeKey              = binding("t", "type")
 	priorityKey          = binding("P", "priority")
@@ -55,9 +58,9 @@ var (
 	backlogHints    = []key.Binding{columnKey, foldKey, helpKey, shiftKey, reorderKey, filterKey, openKey, createKey, editKey, quitKey}
 	boardHints      = []key.Binding{columnKey, moveKey, helpKey, shiftKey, reorderKey, filterKey, openKey, createKey, editKey, quitKey}
 	markedHints     = []key.Binding{clearKey, statusKey, typeKey, priorityKey, parentKey, tagsKey, archiveKey, copyKey, helpKey}
-	previewHints    = []key.Binding{scrollKey, backKey, resizeKey, openKey, helpKey}
+	previewHints    = []key.Binding{scrollKey, backKey, checklistKey, resizeKey, openKey, helpKey}
 	filterHints     = []key.Binding{applyKey, cancelKey}
-	createHints     = []key.Binding{binding("ctrl+s", "save"), binding("ctrl+t", "todo"), binding("alt+p", "parent"), binding("ctrl+n", "another"), binding("ctrl+p", "find parent"), binding("ctrl+e", "editor"), binding("esc", "keep draft")}
+	createHints     = []key.Binding{binding("ctrl+s", "save"), binding("ctrl+t", "todo"), binding("alt+p", "parent"), binding("ctrl+n", "another"), findParentKey, descriptionEditorKey, binding("esc", "keep draft")}
 	formHints       = []key.Binding{binding("ctrl+s", "save"), cancelKey, binding("tab", "next"), binding("shift+tab", "back"), binding("←/→", "choose")}
 	pickerHints     = []key.Binding{binding("enter", "select"), filterKey, cancelKey, moveKey}
 	blockingHints   = []key.Binding{binding("space", "toggle"), applyKey, filterKey, cancelKey, moveKey}

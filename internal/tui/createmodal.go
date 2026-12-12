@@ -6,8 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
@@ -74,11 +75,10 @@ func newBeanForm(b *bean.Bean, cfg *config.Config, width, height int) *beanForm 
 
 	keys := huh.NewDefaultKeyMap()
 	keys.Select.Left.SetKeys("left", "up", "h", "k")
-	keys.Select.Right.SetKeys("right", "down", "l", "j", " ")
+	keys.Select.Right.SetKeys("right", "down", "l", "j", "space")
 	keys.Select.Filter.Unbind()
 	keys.Select.GotoBottom.Unbind()
 	keys.Text.Editor.SetEnabled(false)
-	keys.Text.Submit.SetKeys("ctrl+s")
 	kind := beanChoice("Type", cfg.TypeNames(), &f.kind, false)
 	status := beanChoice("Status", cfg.StatusNames(), &f.status, false)
 	priority := beanChoice("Priority", cfg.PriorityNames(), &f.priority, true)
@@ -132,38 +132,34 @@ func (f *beanForm) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		f.resize(msg.Width, msg.Height)
-	case tea.KeyMsg:
-		if f.id == "" && msg.Type == tea.KeyCtrlN {
+	case tea.KeyPressMsg:
+		switch {
+		case f.id == "" && msg.String() == "ctrl+n":
 			return func() tea.Msg { return saveFormMsg{again: true} }
-		}
-		if f.id == "" && msg.Type == tea.KeyCtrlD {
+		case f.id == "" && msg.String() == "ctrl+d":
 			f.discard = true
 			return func() tea.Msg { return closeFormMsg{} }
-		}
-		if f.id == "" && msg.Type == tea.KeyCtrlT {
+		case f.id == "" && key.Matches(msg, todoKey):
 			return func() tea.Msg { return saveFormMsg{todo: true} }
-		}
-		// Use synchronous focus transitions so Tab never submits the draft.
-		switch msg.Type {
-		case tea.KeyEsc:
+		case key.Matches(msg, cancelKey):
 			return func() tea.Msg { return closeFormMsg{} }
-		case tea.KeyCtrlS:
+		case key.Matches(msg, saveKey):
 			return func() tea.Msg { return saveFormMsg{} }
-		case tea.KeyShiftTab:
+		// Use synchronous focus transitions so Tab never submits the draft.
+		case msg.String() == "shift+tab":
 			if f.model.GetFocusedField() == f.first {
 				return f.wrapTo(f.last, f.next)
 			}
 			return f.prev()
-		case tea.KeyTab, tea.KeyEnter:
-			if msg.Type == tea.KeyTab || f.model.GetFocusedField() != f.description {
-				if f.model.GetFocusedField() == f.last {
-					return f.wrapTo(f.first, f.prev)
-				}
-				return f.next()
-			}
+		case key.Matches(msg, applyKey) && f.model.GetFocusedField() == f.description:
 			// Huh's textarea limits the newline key to 99 lines, unlike paste.
-			_, cmd := f.model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'\n'}, Paste: true})
+			_, cmd := f.model.Update(tea.PasteMsg{Content: "\n"})
 			return cmd
+		case msg.String() == "tab" || key.Matches(msg, applyKey):
+			if f.model.GetFocusedField() == f.last {
+				return f.wrapTo(f.first, f.prev)
+			}
+			return f.next()
 		}
 	}
 	_, cmd := f.model.Update(msg)
