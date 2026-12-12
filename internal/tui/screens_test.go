@@ -67,6 +67,24 @@ func TestTerminalScreens(t *testing.T) {
 	}
 }
 
+func TestResponsiveTypeLabels(t *testing.T) {
+	a := planningApp(t, &bean.Bean{ID: "plugins-abcd", Title: "Replay", Type: "feature"})
+	a.saved.HidePreview = true
+	for _, mode := range []string{"1", "2", "3"} {
+		pressKeys(a, mode)
+		for _, size := range []struct {
+			width int
+			full  bool
+		}{{108, mode != "2"}, {75, false}, {240, true}} {
+			a.Update(tea.WindowSizeMsg{Width: size.width, Height: 20})
+			view := ansi.Strip(a.View().Content)
+			if !strings.Contains(view, "\uf005") || strings.Contains(view, "\uf005 feature") != size.full || (!size.full && strings.Contains(view, "\uf005 f")) {
+				t.Fatalf("unexpected type label in view %s at width %d:\n%s", mode, size.width, view)
+			}
+		}
+	}
+}
+
 func TestMarkdownRevisit(t *testing.T) {
 	for _, test := range []struct {
 		body  string

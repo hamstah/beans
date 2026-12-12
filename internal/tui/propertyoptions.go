@@ -61,7 +61,7 @@ func statusOptions() []huh.Option[string] {
 func typeOptions() []huh.Option[string] {
 	options := make([]huh.Option[string], len(config.DefaultTypes))
 	for i, t := range config.DefaultTypes {
-		options[i] = propertyOption(t.Name, t.Description)
+		options[i] = huh.NewOption(typeLabel(t.Name, true)+" — "+t.Description, t.Name)
 	}
 	return options
 }

@@ -211,7 +211,7 @@ func (m *listModel) indexLanes(id string) {
 			row := &l.rows[j]
 			b := row.Bean
 			if m.mode == boardMode {
-				items[j] = boardItem{row, m}
+				items[j] = boardItem{row, m, l}
 				if b.ID == id {
 					cursor = j
 				}
@@ -229,7 +229,7 @@ func (m *listModel) indexLanes(id string) {
 		}
 		l.control.SetItems(items)
 		l.control.Select(cursor)
-		l.cols = ui.CalculateResponsiveColumns(l.control.Width(), l.hasTags)
+		l.sizeColumns()
 	}
 	if marked != nil {
 		m.selectedBeans = marked
@@ -341,6 +341,7 @@ func newLaneList() list.Model {
 type boardItem struct {
 	*laneRow
 	owner *listModel
+	lane  *lane
 }
 
 func (item boardItem) Title() string { return item.owner.beanTitle(item.Bean) }
@@ -362,11 +363,13 @@ func (m *listModel) beanTitle(b *bean.Bean) string {
 func (item boardItem) Description() string {
 	b := item.Bean
 	colors := item.owner.config.GetBeanColors(b.Status, b.Type, b.Priority)
-	desc := b.ID + " · " + ui.RenderTypeText(typeIcons[b.Type]+" "+b.Type, colors.TypeColor)
+	prefix := b.ID + " · "
 	if symbol := ui.RenderPrioritySymbol(b.Priority, colors.PriorityColor); symbol != "" {
-		desc = symbol + " " + desc
+		prefix = symbol + " " + prefix
 	}
-	return desc
+	// The list delegate reserves two cells for the selection gutter.
+	available := item.lane.control.Width() - 2 - lipgloss.Width(prefix)
+	return prefix + ui.RenderTypeText(typeLabel(b.Type, available >= lipgloss.Width(b.Type)+2), colors.TypeColor)
 }
 
 func selectedRowStyle(width int) lipgloss.Style {
@@ -398,6 +401,11 @@ func (m *listModel) singleLane(width int) bool {
 	return len(m.lanes) > 1 && (width+1)/len(m.lanes) < 24
 }
 
+func (l *lane) sizeColumns() {
+	// Account for the widest ID and its tree indentation, even when folded.
+	l.cols = ui.CalculateResponsiveColumns(l.control.Width()-l.idWidth+ui.ColWidthID, l.hasTags)
+}
+
 func (m *listModel) resize(width, height int) {
 	n := len(m.lanes)
 	if m.singleLane(width) {
@@ -420,9 +428,9 @@ func (m *listModel) resize(width, height int) {
 		}
 		l.active = active
 		l.page = nil
-		l.cols = ui.CalculateResponsiveColumns(w, l.hasTags)
 		l.control.SetDelegate(laneDelegate(m.mode == boardMode, active, w, innerHeight))
 		l.control.SetSize(w, innerHeight)
+		l.sizeColumns()
 	}
 }
 

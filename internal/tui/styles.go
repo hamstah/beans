@@ -79,10 +79,39 @@ func panelFrame(focused bool) lipgloss.Style {
 	return panelStyle
 }
 
-func beanMetadata(b *bean.Bean) string {
+// Nerd Fonts' Font Awesome glyphs: flag, bolt, star, bug and list-check.
+// Only decorate display text; forms and filters keep the original type value.
+var typeIcons = map[string]string{
+	"milestone": "\uf024",
+	"epic":      "\uf0e7",
+	"feature":   "\uf005",
+	"bug":       "\uf188",
+	"task":      "\uf0ae",
+}
+
+func typeLabel(kind string, full bool) string {
+	icon := typeIcons[kind]
+	if icon == "" {
+		if !full && kind != "" {
+			return "?"
+		}
+		return kind
+	}
+	if full {
+		return icon + " " + kind
+	}
+	return icon
+}
+
+func beanMetadata(b *bean.Bean, width int) string {
 	parts := []string{statusStyles[b.Status].Bold(true).Render("● " + b.Status)}
 	if b.Type != "" {
-		parts = append(parts, ui.Bold.Render(b.Type))
+		// Reserve the status, priority, and their separators before choosing a label.
+		available := width - lipgloss.Width(parts[0]) - 3
+		if b.Priority != "" {
+			available -= lipgloss.Width(b.Priority) + 3
+		}
+		parts = append(parts, ui.Bold.Render(typeLabel(b.Type, available >= lipgloss.Width(b.Type)+2)))
 	}
 	if b.Priority != "" {
 		priority := helpStyle

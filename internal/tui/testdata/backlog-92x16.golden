@@ -2,9 +2,9 @@
 ╭───────────────────────────────────────────╮ ╭────────────────────────────────────────────╮
 │ ● Todo (1)                                │ │ ● Draft (0)                                │
 │                                           │ │                                            │
-│┃ ▾ ride          ◆   T   1/2  Plan a ride │ │  No beans.                                 │
-│  ├──   map       □   T   ! ← blocked  Cho…│ │                                            │
-│  ╰──   forecast  □   C   Check weather    │ │                                            │
+│┃ ▾ ride             T   1/2  Plan a ride │ │  No beans.                                 │
+│  ├──   map          T   ! ← blocked  Cho…│ │                                            │
+│  ╰──   forecast     C   Check weather    │ │                                            │
 │                                           │ │                                            │
 │                                           │ │                                            │
 │                                           │ │                                            │

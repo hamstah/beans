@@ -165,18 +165,19 @@ func (d linkDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 		if width < 16+len(b.ID) {
 			label = ""
 		}
-		fmt.Fprint(w, ansi.Truncate(cursor+label+ui.ID.Render(b.ID)+" "+title, width, "…"))
+		fmt.Fprint(w, ansi.Truncate(cursor+label+typeLabel(b.Type, false)+" "+ui.ID.Render(b.ID)+" "+title, width, "…"))
 		return
 	}
 
 	colors := d.cfg.GetBeanColors(b.Status, b.Type, b.Priority)
-	row := ui.RenderRowWithIcon(b.ID, b.Status, b.Type, typeIcons[b.Type], title, ui.BeanRowConfig{
+	full := width >= 70
+	row := ui.RenderRowWithType(b.ID, b.Status, typeLabel(b.Type, full), title, ui.BeanRowConfig{
 		StatusColor:   colors.StatusColor,
 		TypeColor:     colors.TypeColor,
 		PriorityColor: colors.PriorityColor,
 		Priority:      b.Priority,
 		IsArchive:     colors.IsArchive,
-		UseFullNames:  width >= 70,
+		UseFullNames:  full,
 	})
 	if d.cols.ShowTags {
 		row += "  " + ui.RenderTagsCompact(b.Tags, d.cols.MaxTags)
@@ -476,7 +477,7 @@ func (m detailModel) renderFooter() string {
 
 func (m detailModel) renderHeader(width int) string {
 	b := m.bean
-	badges := []string{listTitleStyle.Render(b.ID), beanMetadata(b)}
+	badges := []string{listTitleStyle.Render(b.ID), beanMetadata(b, width-lipgloss.Width(b.ID)-1)}
 	if len(b.Tags) > 0 {
 		badges = append(badges, ui.RenderTags(b.Tags))
 	}

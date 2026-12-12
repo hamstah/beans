@@ -50,7 +50,7 @@ func sortedLinkTargets(all []*bean.Bean, cfg *config.Config, include func(*bean.
 }
 
 func (t linkTarget) option() huh.Option[string] {
-	return huh.NewOption("["+t.Type+"] "+t.Title+" ("+t.ID+")", t.ID)
+	return huh.NewOption(typeLabel(t.Type, true)+"  "+t.Title+" ("+t.ID+")", t.ID)
 }
 
 func parentOptions(all []*bean.Bean, cfg *config.Config, ids, types []string) []huh.Option[string] {

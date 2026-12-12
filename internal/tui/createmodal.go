@@ -40,10 +40,9 @@ type beanForm struct {
 	err                                                         error
 }
 
-func beanChoice(title string, names []string, value *string, optional bool) *huh.Select[string] {
-	options := huh.NewOptions(names...)
+func beanChoice(title string, options []huh.Option[string], value *string, optional bool) *huh.Select[string] {
 	// Keep unset or legacy metadata intact when editing unrelated fields.
-	if *value != "" && !slices.Contains(names, *value) {
+	if *value != "" && !slices.ContainsFunc(options, func(o huh.Option[string]) bool { return o.Value == *value }) {
 		options = append(options, huh.NewOption(*value, *value))
 	}
 	if optional || *value == "" {
@@ -79,9 +78,13 @@ func newBeanForm(b *bean.Bean, cfg *config.Config, width, height int) *beanForm 
 	keys.Select.Filter.Unbind()
 	keys.Select.GotoBottom.Unbind()
 	keys.Text.Editor.SetEnabled(false)
-	kind := beanChoice("Type", cfg.TypeNames(), &f.kind, false)
-	status := beanChoice("Status", cfg.StatusNames(), &f.status, false)
-	priority := beanChoice("Priority", cfg.PriorityNames(), &f.priority, true)
+	types := huh.NewOptions(cfg.TypeNames()...)
+	for i := range types {
+		types[i].Key = typeLabel(types[i].Value, true)
+	}
+	kind := beanChoice("Type", types, &f.kind, false)
+	status := beanChoice("Status", huh.NewOptions(cfg.StatusNames()...), &f.status, false)
+	priority := beanChoice("Priority", huh.NewOptions(cfg.PriorityNames()...), &f.priority, true)
 	f.parentInput = huh.NewInput().Title("Parent").Placeholder("Bean ID (optional)").Value(&f.parent)
 	tags := huh.NewInput().Title("Tags").Placeholder("Comma-separated tags").Value(&f.tags)
 	f.tagsInput = tags

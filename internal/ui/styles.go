@@ -399,8 +399,8 @@ func CalculateResponsiveColumns(totalWidth int, hasTags bool) ResponsiveColumns 
 		ShowTags: false,
 	}
 
-	// Use full type/status names when terminal is wide enough
-	const minWidthForFullNames = 120
+	// Reserve 32 cells for the title after the two full columns and gutters.
+	const minWidthForFullNames = ColWidthID + 64
 	if totalWidth >= minWidthForFullNames {
 		cols.UseFullTypeStatus = true
 		cols.Status = 12 // "in-progress" needs 11 chars
@@ -456,11 +456,14 @@ func CalculateResponsiveColumns(totalWidth int, hasTags bool) ResponsiveColumns 
 
 // RenderBeanRow renders a bean with the standard CLI type abbreviation.
 func RenderBeanRow(id, status, typeName, title string, cfg BeanRowConfig) string {
-	return RenderRowWithIcon(id, status, typeName, ShortType(typeName), title, cfg)
+	if !cfg.UseFullNames {
+		typeName = ShortType(typeName)
+	}
+	return RenderRowWithType(id, status, typeName, title, cfg)
 }
 
-// RenderRowWithIcon uses a compact glyph in narrow columns and a full name otherwise.
-func RenderRowWithIcon(id, status, typeName, icon, title string, cfg BeanRowConfig) string {
+// RenderRowWithType lays out a row using the caller's display label for the type.
+func RenderRowWithType(id, status, typeLabel, title string, cfg BeanRowConfig) string {
 	// Column styles - use responsive widths if provided
 	idColWidth := ColWidthID
 	if cfg.IDColWidth > 0 {
@@ -501,19 +504,14 @@ func RenderRowWithIcon(id, status, typeName, icon, title string, cfg BeanRowConf
 		idCol = TreeLine.Render(cfg.TreePrefix) + ID.Render(id) + padding
 	}
 
-	// Type column - single character or full name
-	var typeStr string
 	if cfg.UseFullNames {
-		typeStr = typeName
-		typeStyle = typeStyle.Width(12) // wider for full names
-	} else {
-		typeStr = icon
+		typeStyle = typeStyle.Width(12)
 	}
 	var typeCol string
 	if cfg.Dimmed {
-		typeCol = typeStyle.Render(Muted.Render(typeStr))
+		typeCol = typeStyle.Render(Muted.Render(typeLabel))
 	} else {
-		typeCol = typeStyle.Render(RenderTypeText(typeStr, cfg.TypeColor))
+		typeCol = typeStyle.Render(RenderTypeText(typeLabel, cfg.TypeColor))
 	}
 
 	// Status column - single character or full name

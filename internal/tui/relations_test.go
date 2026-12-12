@@ -11,7 +11,7 @@ import (
 func TestProgressAndActiveLinks(t *testing.T) {
 	a := planningApp(t, &bean.Bean{ID: "p", Title: "Project", Type: "epic", BlockedBy: []string{"s"}}, &bean.Bean{ID: "a", Title: "First", Parent: "p", Status: "completed"}, &bean.Bean{ID: "b", Title: "Second", Parent: "p"}, &bean.Bean{ID: "s", Title: "Source", Blocking: []string{"p"}})
 	view := ansi.Strip(a.View().Content)
-	for _, text := range []string{"1/2", "← blocked", "→ 1", "◆", "□"} {
+	for _, text := range []string{"1/2", "← blocked", "→ 1", "\uf0e7 epic", "\uf0ae task"} {
 		if !strings.Contains(view, text) {
 			t.Fatalf("missing %s:\n%s", text, view)
 		}

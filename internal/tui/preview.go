@@ -30,7 +30,7 @@ func newPreviewModel(b *bean.Bean, width, height int) previewModel {
 	} else if b.CreatedAt != nil {
 		heading += helpStyle.Render(" · created " + relativeAge(*b.CreatedAt, time.Now()))
 	}
-	lines := []string{heading, ansi.Wrap(ui.Bold.Render(detailLine(b.Title)), vp.Width(), ""), beanMetadata(b)}
+	lines := []string{heading, ansi.Wrap(ui.Bold.Render(detailLine(b.Title)), vp.Width(), ""), beanMetadata(b, vp.Width())}
 	if len(b.Tags) > 0 {
 		lines = append(lines, ui.RenderTags(b.Tags))
 	}

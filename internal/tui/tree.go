@@ -153,11 +153,12 @@ func (m *listModel) nodeLabel(l *lane, n *laneRow) string {
 		implicit = links.implicit
 	}
 	colors := m.config.GetBeanColors(b.Status, b.Type, b.Priority)
-	line := ui.RenderRowWithIcon(b.ID, b.Status, b.Type, typeIcons[b.Type], m.beanTitle(b), ui.BeanRowConfig{
+	full := l.cols.UseFullTypeStatus
+	line := ui.RenderRowWithType(b.ID, b.Status, typeLabel(b.Type, full), m.beanTitle(b), ui.BeanRowConfig{
 		StatusColor: colors.StatusColor, TypeColor: colors.TypeColor, PriorityColor: colors.PriorityColor,
 		Priority: b.Priority, IsArchive: colors.IsArchive, IsMarked: m.selectedBeans[b.ID],
 		Dimmed: !n.Matched, IDColWidth: l.idWidth - n.depth*branchWidth - 2,
-		UseFullNames: l.cols.UseFullTypeStatus, ImplicitStatus: implicit,
+		UseFullNames: full, ImplicitStatus: implicit,
 	})
 	if l.cols.ShowTags && len(b.Tags) > 0 {
 		line += "  " + ui.RenderTagsCompact(b.Tags, l.cols.MaxTags)

@@ -9,8 +9,6 @@ import (
 	"github.com/hmans/beans/pkg/bean"
 )
 
-var typeIcons = map[string]string{"milestone": "⚑", "epic": "◆", "feature": "✦", "bug": "✕", "task": "□"}
-
 type relations struct {
 	rank             int
 	blockers, blocks []string

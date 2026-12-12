@@ -2,11 +2,11 @@
 ╭──────────────────────────╮ ╭──────────────────────────╮ ╭────────────────────────────╮ ╭─────────────────────────────────────────────────────────╮
 │ ● Todo (2)               │ │ ● In Progress (1)        │ │ ● Completed (1)            │ │ map                                                     │
 │                          │ │                          │ │                            │ │ Choose the trail                                        │
-│┃ ← blocked  Choose the t…│ │  → 1  Charge GPS         │ │  Check weather             │ │ ● todo · task · high                                    │
-│┃ ! map · □ task          │ │  gps · □ task            │ │  forecast · □ task         │ │  outdoors                                               │
+│┃ ← blocked  Choose the t…│ │  → 1  Charge GPS         │ │  Check weather             │ │ ● todo ·  task · high                                  │
+│┃ ! map ·  task          │ │  gps ·  task            │ │  forecast ·  task         │ │  outdoors                                               │
 │                          │ │                          │ │                            │ │                                                         │
 │  1/2  Plan a ride        │ │                          │ │                            │ │ No description                                          │
-│  ride · ◆ epic           │ │                          │ │                            │ │                                                         │
+│  ride ·  epic           │ │                          │ │                            │ │                                                         │
 │                          │ │                          │ │                            │ │                                                         │
 │                          │ │                          │ │                            │ │                                                         │
 │                          │ │                          │ │                            │ │                                                         │
