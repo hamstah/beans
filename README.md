@@ -18,10 +18,6 @@ Follow a bean from the CLI to the terminal and web UI in 36 seconds.
 
 https://github.com/user-attachments/assets/30053edb-80e6-4990-b806-fdfa612d5302
 
-**Original Beans announcement trailer** by Hendrik Mans
-
-https://github.com/user-attachments/assets/dbe45408-d3ed-4681-a436-a5e3046163da
-
 ## Installation
 
 Beans ships as three executables: `beans` (CLI), `beans-tui` (terminal UI) and `beans-serve` (web UI). The web UI is bundled with its server. No Go or Node.js runtime is needed to use them.
