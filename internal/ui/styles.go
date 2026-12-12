@@ -453,8 +453,13 @@ func CalculateResponsiveColumns(totalWidth int, hasTags bool) ResponsiveColumns 
 	return cols
 }
 
-// RenderBeanRow renders a bean as a single row with ID, Type, Status, Tags (optional), Title
+// RenderBeanRow renders a bean with the standard CLI type abbreviation.
 func RenderBeanRow(id, status, typeName, title string, cfg BeanRowConfig) string {
+	return RenderRowWithIcon(id,status,typeName,ShortType(typeName),title,cfg)
+}
+
+// RenderRowWithIcon uses a compact glyph in narrow columns and a full name otherwise.
+func RenderRowWithIcon(id,status,typeName,icon,title string,cfg BeanRowConfig) string {
 	// Column styles - use responsive widths if provided
 	idColWidth := ColWidthID
 	if cfg.IDColWidth > 0 {
@@ -501,7 +506,7 @@ func RenderBeanRow(id, status, typeName, title string, cfg BeanRowConfig) string
 		typeStr = typeName
 		typeStyle = typeStyle.Width(12) // wider for full names
 	} else {
-		typeStr = ShortType(typeName)
+		typeStr = icon
 	}
 	var typeCol string
 	if cfg.Dimmed {

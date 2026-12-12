@@ -149,11 +149,11 @@ func (m *listModel) nodeLabel(l *lane, n *laneRow) string {
 		disclosure = helpKeyStyle.Render("▾ ")
 	}
 	var implicit string
-	if b.Parent != "" {
-		implicit, _ = m.resolver.Core.ImplicitStatus(b.ID)
+	if links := m.links[b.ID]; links != nil {
+		implicit = links.implicit
 	}
 	colors := m.config.GetBeanColors(b.Status, b.Type, b.Priority)
-	line := ui.RenderBeanRow(b.ID, b.Status, b.Type, m.beanTitle(b), ui.BeanRowConfig{
+	line := ui.RenderRowWithIcon(b.ID, b.Status, b.Type, typeIcons[b.Type], m.beanTitle(b), ui.BeanRowConfig{
 		StatusColor: colors.StatusColor, TypeColor: colors.TypeColor, PriorityColor: colors.PriorityColor,
 		Priority: b.Priority, IsArchive: colors.IsArchive, IsMarked: m.selectedBeans[b.ID],
 		Dimmed: !n.Matched, IDColWidth: l.idWidth - n.depth*branchWidth - 2,

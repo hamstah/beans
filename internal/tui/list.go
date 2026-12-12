@@ -45,6 +45,7 @@ type lane struct {
 }
 
 type listModel struct {
+	links         map[string]*relations
 	resolver      *beangraph.CoreResolver
 	config        *config.Config
 	all           []*bean.Bean
@@ -120,6 +121,7 @@ func (m *listModel) reload(id string) error {
 	}
 	m.all = beans
 	m.indexBeans()
+	m.indexRelations()
 	m.rebuild(id)
 	return nil
 }
@@ -333,6 +335,9 @@ func (item boardItem) Title() string { return item.owner.beanTitle(item.Bean) }
 
 func (m *listModel) beanTitle(b *bean.Bean) string {
 	title := detailLine(b.Title)
+	if badges := m.links[b.ID].badges(); badges != "" {
+		title = badges + "  " + title
+	}
 	if isArchived(b) {
 		title = "[archived] " + title
 	}
@@ -345,7 +350,7 @@ func (m *listModel) beanTitle(b *bean.Bean) string {
 func (item boardItem) Description() string {
 	b := item.Bean
 	colors := item.owner.config.GetBeanColors(b.Status, b.Type, b.Priority)
-	desc := b.ID + " · " + ui.RenderTypeText(b.Type, colors.TypeColor)
+	desc := b.ID + " · " + ui.RenderTypeText(typeIcons[b.Type]+" "+b.Type, colors.TypeColor)
 	if symbol := ui.RenderPrioritySymbol(b.Priority, colors.PriorityColor); symbol != "" {
 		desc = symbol + " " + desc
 	}

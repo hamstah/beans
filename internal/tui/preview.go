@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	"github.com/charmbracelet/x/ansi"
@@ -23,7 +24,13 @@ func newPreviewModel(b *bean.Bean, width, height int) previewModel {
 		m.viewport.SetContent(ui.Muted.Render("No bean selected"))
 		return m
 	}
-	lines := []string{listTitleStyle.Render(b.ID), ansi.Wrap(ui.Bold.Render(detailLine(b.Title)), vp.Width, ""), beanMetadata(b)}
+	heading := listTitleStyle.Render(b.ID)
+	if b.UpdatedAt != nil {
+		heading += helpStyle.Render(" · updated " + relativeAge(*b.UpdatedAt, time.Now()))
+	} else if b.CreatedAt != nil {
+		heading += helpStyle.Render(" · created " + relativeAge(*b.CreatedAt, time.Now()))
+	}
+	lines := []string{heading, ansi.Wrap(ui.Bold.Render(detailLine(b.Title)), vp.Width, ""), beanMetadata(b)}
 	if len(b.Tags) > 0 {
 		lines = append(lines, ui.RenderTags(b.Tags))
 	}

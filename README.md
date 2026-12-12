@@ -96,6 +96,8 @@ Run `beans-tui`. Press `?` for the shortcuts available in the current view or `q
 
 Search opens matching branches temporarily. Clear the filter to restore your folds or reorder beans. The TUI saves the view, selections, filters and preview layout per checkout under `$XDG_STATE_HOME/beans/tui` (default `~/.local/state/beans/tui`).
 
+In compact rows, `⚑` marks a milestone, `◆` an epic, `✦` a feature, `✕` a bug and `□` a task. `2/3` means two of three direct children are complete. `← blocked` includes inherited blockers; `→ 2` means this bean blocks two others.
+
 <a href="docs/beans-edit.png"><img src="docs/beans-edit.png" width="49%" alt="Edit Bean form with the weekend ride checklist in Markdown"></a>
 <a href="docs/beans-blocking.png"><img src="docs/beans-blocking.png" width="49%" alt="Blocking picker showing that Plan a weekend ride blocks Share a ride"></a>
 

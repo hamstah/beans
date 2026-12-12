@@ -123,8 +123,8 @@ func TestBeanFormClearFields(t *testing.T) {
 	r := formResolver(t, parent, b)
 	f := newBeanForm(b, r.Core.Config(), 80, 24)
 	f.Init()
-	formKeys(f, tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyLeft)
-	formKeys(f, tea.KeyTab, tea.KeyCtrlU, tea.KeyTab, tea.KeyCtrlU, tea.KeyTab, tea.KeyCtrlU)
+	formKeys(f, tea.KeyTab, tea.KeyCtrlU, tea.KeyTab, tea.KeyTab, tea.KeyTab, tea.KeyLeft)
+	formKeys(f, tea.KeyTab, tea.KeyCtrlU, tea.KeyTab, tea.KeyCtrlU)
 	updated, err := f.save(r, saveFormMsg{})
 	if err != nil {
 		t.Fatal(err)
@@ -172,7 +172,7 @@ func TestBeanFormDoesNotSaveTruncatedBody(t *testing.T) {
 	r := formResolver(t, b)
 	f := newBeanForm(b, r.Core.Config(), 80, 24)
 	f.Init()
-	formKeys(f, tea.KeyShiftTab)
+	formKeys(f, tea.KeyEnter)
 	formText(f, " edited")
 	if _, err := f.save(r, saveFormMsg{}); err == nil || !strings.Contains(err.Error(), "external editor") {
 		t.Fatalf("expected guidance instead of saving a truncated body, got %v", err)
@@ -196,12 +196,16 @@ func TestBeanFormResizeAndMarkdown(t *testing.T) {
 	}
 	f = newBeanForm(updated, r.Core.Config(), 80, 24)
 	f.Init()
-	formKeys(f, tea.KeyShiftTab, tea.KeyEnter)
+	formKeys(f, tea.KeyEnter, tea.KeyEnter)
 	formText(f, "final")
 	for _, size := range []tea.WindowSizeMsg{{Width: 18, Height: 5}, {Width: 36, Height: 9}, {Width: 80, Height: 24}} {
 		f.Update(size)
 		view := f.ModalView("", size.Width, size.Height)
-		if lipgloss.Width(view) > size.Width || lipgloss.Height(view) > size.Height || !strings.Contains(stripAnsi(view), "Body") {
+		label := "Description"
+		if size.Width == 18 {
+			label = "Body"
+		}
+		if lipgloss.Width(view) > size.Width || lipgloss.Height(view) > size.Height || !strings.Contains(stripAnsi(view), label) {
 			t.Fatalf("focused field does not fit %v:\n%s", size, view)
 		}
 	}

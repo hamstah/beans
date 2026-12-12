@@ -64,7 +64,7 @@ func newBeanForm(b *bean.Bean, cfg *config.Config, width, height int) *beanForm 
 	f.parent, f.tags, f.body = b.Parent, strings.Join(b.Tags, ", "), b.Body
 	f.initialTags = f.tags
 	f.first = huh.NewInput().Title("Title").Placeholder("What needs to be done?").Value(&f.title)
-	f.description = huh.NewText().Title("Body").Placeholder("Markdown (optional)").ExternalEditor(false).Value(&f.body)
+	f.description = huh.NewText().Title("Description").Placeholder("Markdown (optional)").ExternalEditor(false).Value(&f.body)
 	// Capture the editor's sanitized value, not the original Markdown. A
 	// metadata-only edit must preserve tabs and even documents beyond its cap.
 	f.description.Blur()
@@ -84,16 +84,10 @@ func newBeanForm(b *bean.Bean, cfg *config.Config, width, height int) *beanForm 
 	f.parentInput = huh.NewInput().Title("Parent").Placeholder("Bean ID (optional)").Value(&f.parent)
 	tags := huh.NewInput().Title("Tags").Placeholder("Comma-separated tags").Value(&f.tags)
 	f.tagsInput = tags
-	if f.id == "" {
-		f.description.Title("Description")
-		f.writing = huh.NewGroup(f.first, f.description)
-		f.options = huh.NewGroup(kind, status, priority, f.parentInput, tags)
-		f.firstOption, f.last = kind, tags
-		f.model = huh.NewForm(f.writing, f.options)
-	} else {
-		f.last = f.description
-		f.model = huh.NewForm(huh.NewGroup(f.first, kind, status, priority, f.parentInput, tags, f.description))
-	}
+	f.writing = huh.NewGroup(f.first, f.description)
+	f.options = huh.NewGroup(kind, status, priority, f.parentInput, tags)
+	f.firstOption, f.last = kind, tags
+	f.model = huh.NewForm(f.writing, f.options)
 	f.model.WithTheme(formTheme()).WithKeyMap(keys).WithShowHelp(false).WithShowErrors(false)
 	f.resize(width, height)
 	return f
@@ -104,10 +98,10 @@ func (f *beanForm) Init() tea.Cmd { return f.model.Init() }
 func (f *beanForm) resize(width, height int) {
 	w, h := formSize(width, height)
 	f.width = w
-	if f.id != "" {
-		f.description.Lines(max(3, h-13))
-		f.model.WithWidth(w).WithHeight(h)
-		return
+	if w < 13 {
+		f.description.Title("Body")
+	} else {
+		f.description.Title("Description")
 	}
 
 	// The writing group has three label/input lines, the options ten.
@@ -176,7 +170,7 @@ func (f *beanForm) Update(msg tea.Msg) tea.Cmd {
 }
 
 func (f *beanForm) next() tea.Cmd {
-	if f.id == "" && f.model.GetFocusedField() == f.description {
+	if f.model.GetFocusedField() == f.description {
 		f.description.Blur()
 		return f.model.NextGroup()
 	}
