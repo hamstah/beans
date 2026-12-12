@@ -27,6 +27,29 @@ test.describe('Agent chat', () => {
     await expect(assistantBeanLink).toBeVisible({ timeout: 5000 });
   });
 
+  test('File mentions keep their inline position and attachment path', async ({ page, beans }) => {
+    beans.commitInWorktree(beans.projectDir, 'notes.md', 'Project notes');
+    await agentSession('__central__', beans).open(page);
+
+    const editor = page.locator('.composer-editor');
+    await editor.pressSequentially('Read @no');
+    await page.getByRole('button', { name: 'notes.md' }).click();
+    await editor.pressSequentially('please');
+
+    // Capture the outgoing message without starting a real agent.
+    await page.route('**/api/graphql*', (route) => route.abort());
+    const sent = page.waitForRequest(
+      (request) =>
+        request.url().endsWith('/api/graphql') &&
+        request.postDataJSON()?.query?.includes('sendAgentMessage')
+    );
+    await page.getByRole('button', { name: 'Send message' }).click();
+    expect((await sent).postDataJSON().variables).toMatchObject({
+      message: 'Read {{file:notes.md}} please',
+      attachments: [{ path: 'notes.md' }]
+    });
+  });
+
   test('Clear button resets the conversation in the UI', async ({ page, beans }) => {
     await agentSession('__central__', beans)
       .withMessages([

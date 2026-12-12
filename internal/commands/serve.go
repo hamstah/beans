@@ -16,12 +16,11 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/99designs/gqlgen/graphql/playground"
 	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
 	"github.com/spf13/cobra"
 
 	"github.com/hmans/beans/internal/agent"
-	"github.com/hmans/beans/internal/gitutil"
 	"github.com/hmans/beans/internal/cors"
+	"github.com/hmans/beans/internal/gitutil"
 	"github.com/hmans/beans/internal/graph"
 	"github.com/hmans/beans/internal/portalloc"
 	"github.com/hmans/beans/internal/terminal"
@@ -354,19 +353,25 @@ func runServer(port int, origins []string) error {
 	gqlHandler := handler.New(es)
 
 	// Add transports in order (WebSocket first for upgrade handling)
+	ws := transport.CoderWebsocketImplementation{}
+	ws.AcceptOptions.OriginPatterns = origins
+	ws.AcceptOptions.Subprotocols = []string{"graphql-transport-ws"}
 	gqlHandler.AddTransport(transport.Websocket{
 		KeepAlivePingInterval: 10 * time.Second,
-		Upgrader: websocket.Upgrader{
-			CheckOrigin:  checker.CheckOriginFunc(),
-			Subprotocols: []string{"graphql-transport-ws"},
-		},
+		Implementation:        ws,
 	})
 	gqlHandler.AddTransport(transport.Options{})
 	gqlHandler.AddTransport(transport.GET{})
 	gqlHandler.AddTransport(transport.POST{})
 
-	// GraphQL API endpoint (handle all methods for WebSocket upgrade)
-	router.Any("/api/graphql", gin.WrapH(gqlHandler))
+	router.Any("/api/graphql", func(c *gin.Context) {
+		// Coder also accepts the request host; enforce the same allowlist as the terminal.
+		if c.GetHeader("Upgrade") != "" && !checker.IsAllowed(c.GetHeader("Origin")) {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		gqlHandler.ServeHTTP(c.Writer, c.Request)
+	})
 
 	// GraphQL Playground
 	router.GET("/playground", gin.WrapH(playground.Handler("Beans GraphQL", "/api/graphql")))
