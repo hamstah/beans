@@ -1446,6 +1446,9 @@ func TestETagValidation(t *testing.T) {
 		if err == nil {
 			t.Error("UpdateBean() with wrong etag should fail")
 		}
+		if current, getErr := core.Get(b.ID); getErr != nil || current.Title != "Test" {
+			t.Fatalf("rejected update changed the live bean: %v, %v", current, getErr)
+		}
 		if !strings.Contains(err.Error(), "etag mismatch") {
 			t.Errorf("Error should mention etag mismatch, got: %v", err)
 		}

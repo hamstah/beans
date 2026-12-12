@@ -104,10 +104,17 @@ func (r *CoreResolver) CreateBean(ctx context.Context, input model.CreateBeanInp
 
 // UpdateBean updates an existing bean.
 func (r *CoreResolver) UpdateBean(ctx context.Context, id string, input model.UpdateBeanInput, opts ...beancore.UpdateOption) (*bean.Bean, error) {
-	b, err := r.Core.Get(id)
+	stored, err := r.Core.Get(id)
 	if err != nil {
 		return nil, err
 	}
+
+	// Get returns the live bean. Don't publish edits until validation and
+	// persistence succeed. Cap relationship slices so appends can't alias it.
+	draft := *stored
+	draft.Blocking = draft.Blocking[:len(draft.Blocking):len(draft.Blocking)]
+	draft.BlockedBy = draft.BlockedBy[:len(draft.BlockedBy):len(draft.BlockedBy)]
+	b := &draft
 
 	// Validate body and bodyMod are mutually exclusive
 	if input.Body != nil && input.BodyMod != nil {
