@@ -100,18 +100,20 @@ See the [frontend guide](frontend/README.md) to work on the SvelteKit UI.
 
 ## Coding agents
 
-`beans prime` prints instructions for working with the project’s beans. Add this to `AGENTS.md`, `CLAUDE.md` or your agent’s equivalent:
+`beans prime` prints instructions for working with the project’s beans. Choose the section for your agent: [Claude Code](#claude-code), [OMP](#omp-oh-my-pi), [Codex](#codex) or [OpenCode](#opencode).
+
+Once set up, try asking: “Which unblocked bug should we tackle next? Show me the bean and its dependencies before editing anything.”
+
+### Claude Code
+
+Add these lines to `CLAUDE.md` in your project root:
 
 ```text
 Before starting work, run `beans prime` and follow its instructions.
 Include the relevant bean IDs in commit messages.
 ```
 
-Try asking: “Which unblocked bug should we tackle next? Show me the bean and its dependencies before editing anything.”
-
-### Claude Code
-
-To load the instructions automatically, merge these hooks into your project’s `.claude/settings.json`, keeping any existing hooks:
+Alternatively, to load the instructions automatically, merge these hooks into your project’s `.claude/settings.json`, keeping any existing hooks:
 
 ```json
 {
@@ -126,9 +128,54 @@ To load the instructions automatically, merge these hooks into your project’s 
 }
 ```
 
+### OMP (Oh My Pi)
+
+Add these lines to `.omp/AGENTS.md` in your project root, or to `AGENTS.md` to share them with Codex:
+
+```text
+Before starting work, run `beans prime` and follow its instructions.
+Include the relevant bean IDs in commit messages.
+```
+
+Alternatively, to load the instructions directly into the [system prompt](https://github.com/can1357/oh-my-pi/blob/main/docs/system-prompt-customization.md), start OMP from your project with:
+
+```sh
+omp --append-system-prompt "$(beans prime)"
+```
+
+### Codex
+
+Add these lines to `AGENTS.md` in your project root:
+
+```text
+Before starting work, run `beans prime` and follow its instructions.
+Include the relevant bean IDs in commit messages.
+```
+
+Alternatively, to load the instructions automatically when Codex starts or resumes a session and after compaction, merge this [hook](https://developers.openai.com/codex/hooks/) into your project’s `.codex/hooks.json`:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "beans prime" }] }
+    ]
+  }
+}
+```
+
+In a trusted project, open `/hooks` in the Codex CLI to review and trust the hook, then start a new session.
+
 ### OpenCode
 
-Copy [beans-prime.ts](.opencode/plugin/beans-prime.ts) to your project’s `.opencode/plugin/` directory. The plugin adds the output of `beans prime` to the system prompt and compaction context when `beans` is on `PATH` and the project has `.beans.yml`.
+Add these lines to `AGENTS.md` in your project root:
+
+```text
+Before starting work, run `beans prime` and follow its instructions.
+Include the relevant bean IDs in commit messages.
+```
+
+Alternatively, copy [beans-prime.ts](.opencode/plugin/beans-prime.ts) to your project’s `.opencode/plugin/` directory. The plugin adds the output of `beans prime` to the system prompt and compaction context when `beans` is on `PATH` and the project has `.beans.yml`.
 
 ## Upgrading
 
