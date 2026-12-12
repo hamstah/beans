@@ -1,6 +1,6 @@
 module github.com/hmans/beans
 
-go 1.24.6
+go 1.27.5
 
 tool github.com/99designs/gqlgen
 
