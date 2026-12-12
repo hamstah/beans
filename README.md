@@ -119,8 +119,8 @@ You might specifically be interested in the interactive TUI:
 beans-tui
 ```
 
-Press `1`, `2`, or `3` for the tree, backlog, or board. Use `j`/`k` to navigate
-and `h`/`l` to switch columns.
+Press `1`, `2`, or `3` for the tree, backlog, or board. Use `j`/`k` to navigate,
+`h`/`l` to switch columns, `J`/`K` to reorder, and `H`/`L` to move between columns.
 `/` filters by title, ID, type, status, or tag. `g t` picks a tag.
 
 Use `c` to create or `E` to edit, then `Ctrl+S` to save. `e` opens your external

@@ -71,6 +71,46 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 	case "A":
 		m.showArchived = !m.showArchived
 		m.rebuild(m.currentID())
+	case "J", "K":
+		if b == nil {
+			break
+		}
+		if m.filtered() {
+			a.notify("Clear filters to reorder")
+			break
+		}
+		if isArchived(b) {
+			a.notify("Archived beans cannot be reordered")
+			break
+		}
+		delta := 1
+		if key == "K" {
+			delta = -1
+		}
+		a.report(moveBean(a.resolver, b, delta, m.mode == boardMode))
+		a.refresh(b.ID)
+	case "H", "L":
+		if b == nil || m.mode == treeMode {
+			break
+		}
+		if isArchived(b) {
+			a.notify("Archived beans cannot be moved")
+			break
+		}
+		if m.mode == backlogMode && b.Parent != "" {
+			a.notify("Move the root bean or change the parent first")
+			break
+		}
+		i := m.column + 1
+		if key == "H" {
+			i = m.column - 1
+		}
+		if i >= 0 && i < len(m.lanes) {
+			status := laneStatuses[m.mode][i]
+			order := ""
+			a.report(a.updateBean(b.ID, model.UpdateBeanInput{Status: &status, Order: &order}))
+			a.refresh(b.ID)
+		}
 	case "c":
 		return a.openForm(nil)
 	case "E":

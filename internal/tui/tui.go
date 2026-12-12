@@ -354,7 +354,7 @@ func (a *App) planningView() string {
 	} else if a.list.filter.Focused() {
 		help = "enter apply  esc cancel"
 	} else if a.list.mode != treeMode {
-		help = "h/l column  j/k navigate  / filter  ? help  q quit"
+		help = "h/l column  j/k navigate  H/L move  J/K reorder  / filter  ? help  q quit"
 	}
 	footer := helpStyle.Render(help)
 	if s := a.list.statusMessage; s != "" {

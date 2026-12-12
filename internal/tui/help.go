@@ -17,6 +17,8 @@ var shortcuts = [][2]string{
 	{"1 2 3", "Tree · Backlog · Board"},
 	{"j/k ↑/↓", "Next / previous bean"},
 	{"h/l ←/→", "Switch columns"},
+	{"J/K", "Reorder down / up (unfiltered)"},
+	{"H/L", "Move to previous / next column"},
 	{"gg / G", "First / last bean"},
 	{"/", "Filter by title, ID, status, type or tag"},
 	{"g t", "Choose a tag"},

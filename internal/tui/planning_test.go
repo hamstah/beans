@@ -78,6 +78,18 @@ func TestPlanningModesAndFilters(t *testing.T) {
 	if a.list.currentID() != "child" || len(a.list.lanes[0].rows) > 0 {
 		t.Fatal(a.View())
 	}
+	pressKeys(a, "esc", "h", "L")
+	if a.list.currentID() != "root" || a.list.column != 1 || a.list.current().Status != "in-progress" {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "J")
+	if a.list.lanes[1].cursor != 1 || a.list.currentID() != "root" {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "H")
+	if a.list.current().Status != "todo" || a.list.current().Order != "" {
+		t.Fatal(a.View())
+	}
 }
 
 func TestFormAndEditorFailures(t *testing.T) {
