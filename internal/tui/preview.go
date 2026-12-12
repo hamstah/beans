@@ -115,16 +115,7 @@ func (m previewModel) renderBody() string {
 		return lipgloss.NewStyle().Foreground(ui.ColorMuted).Render("No description")
 	}
 
-	// Render markdown (reuse existing glamour renderer from detail.go)
-	renderer := getGlamourRenderer()
-	if renderer == nil {
-		return m.bean.Body
-	}
-
-	rendered, err := renderer.Render(m.bean.Body)
-	if err != nil {
-		return m.bean.Body
-	}
+	rendered := renderMarkdownBody(m.bean.Body, m.width-4)
 
 	// Truncate to available height
 	lines := strings.Split(rendered, "\n")

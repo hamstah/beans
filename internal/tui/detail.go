@@ -4,38 +4,95 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
+	"time"
+	"unicode"
 
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/config"
-	"github.com/hmans/beans/pkg/beangraph"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
+	"github.com/hmans/beans/pkg/bean"
+	"github.com/hmans/beans/pkg/beangraph"
+	"github.com/hmans/beans/pkg/config"
 )
 
-// Cached glamour renderer - initialized once per width
-var (
-	glamourRenderer     *glamour.TermRenderer
-	glamourRendererOnce sync.Once
-)
+// Keep just the most recent width. A terminal resize shouldn't leave a renderer
+// cached for every intermediate size, and the renderer itself is stateful.
+var markdownRenderer struct {
+	sync.Mutex
+	width int
+	term  *glamour.TermRenderer
+}
 
-func getGlamourRenderer() *glamour.TermRenderer {
-	glamourRendererOnce.Do(func() {
-		var err error
-		// Use DarkStyle instead of WithAutoStyle() to avoid slow terminal detection
-		// that can cause multi-second delays in some terminals
-		glamourRenderer, err = glamour.NewTermRenderer(glamour.WithStylePath("dark"))
+func renderMarkdownBody(body string, width int) string {
+	if width < 1 {
+		return ""
+	}
+	if strings.TrimSpace(body) == "" {
+		return ui.Muted.Render(ansi.Wrap("No description", width, ""))
+	}
+
+	// At very narrow widths Glamour's margins alone can consume the whole line.
+	if width < 12 {
+		return ansi.Wrap(body, width, "")
+	}
+
+	markdownRenderer.Lock()
+	defer markdownRenderer.Unlock()
+	if markdownRenderer.width != width {
+		term, err := glamour.NewTermRenderer(glamour.WithStandardStyle("dark"), glamour.WithWordWrap(width))
 		if err != nil {
-			glamourRenderer = nil
+			return ansi.Wrap(body, width, "")
 		}
-	})
-	return glamourRenderer
+		markdownRenderer.term = term
+		markdownRenderer.width = width
+	}
+	rendered, err := markdownRenderer.term.Render(body)
+	if err != nil {
+		return ansi.Wrap(body, width, "")
+	}
+	rendered = strings.TrimSpace(rendered)
+	// Long unbroken strings and code blocks may exceed Glamour's wrap width.
+	if lipgloss.Width(rendered) > width {
+		return ansi.Hardwrap(rendered, width, true)
+	}
+	return rendered
+}
+
+// markdownReferences returns existing IDs in order of first mention. Resolve
+// whole tokens rather than assuming a particular prefix or generated ID length:
+// an existing custom ID is just as navigable as a generated one.
+func markdownReferences(body string, resolver *beangraph.CoreResolver) []*bean.Bean {
+	var refs []*bean.Bean
+	seen := make(map[string]bool)
+	for token := range strings.FieldsFuncSeq(body, func(r rune) bool {
+		return r != '-' && r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}) {
+		if seen[token] {
+			continue
+		}
+		b, _ := resolver.Bean(context.Background(), token)
+		if b == nil {
+			// A Markdown link may point at an ID--slug.md file.
+			if id, _, ok := strings.Cut(token, "--"); ok && id != "" {
+				token = id
+				b, _ = resolver.Bean(context.Background(), id)
+			}
+		}
+		// Bean also accepts unprefixed shorthand. Don't turn ordinary prose
+		// into links just because a word matches the suffix of a project ID.
+		if b != nil && b.ID == token && !seen[b.ID] {
+			seen[b.ID] = true
+			refs = append(refs, b)
+		}
+	}
+	return refs
 }
 
 // backToListMsg signals navigation back to the list
@@ -43,29 +100,18 @@ type backToListMsg struct{}
 
 // resolvedLink represents a link with the target bean resolved
 type resolvedLink struct {
-	linkType string
-	bean     *bean.Bean
-	incoming bool // true if another bean links TO this one
+	label string
+	bean  *bean.Bean
 }
 
-// linkItem wraps a resolvedLink to implement list.Item
-type linkItem struct {
-	link   resolvedLink
-	cfg    *config.Config
-	width  int
-	cols   ui.ResponsiveColumns
-	label  string // pre-computed label like "Blocks:" or "Blocked by:"
+func (l resolvedLink) FilterValue() string {
+	return l.bean.Title + " " + l.bean.ID + " " + l.label
 }
-
-func (i linkItem) Title() string       { return i.link.bean.Title }
-func (i linkItem) Description() string { return i.link.bean.ID }
-func (i linkItem) FilterValue() string { return i.link.bean.Title + " " + i.link.bean.ID + " " + i.label }
 
 // linkDelegate handles rendering of link list items
 type linkDelegate struct {
-	cfg   *config.Config
-	width int
-	cols  ui.ResponsiveColumns
+	cfg  *config.Config
+	cols ui.ResponsiveColumns
 }
 
 func (d linkDelegate) Height() int                             { return 1 }
@@ -73,12 +119,10 @@ func (d linkDelegate) Spacing() int                            { return 0 }
 func (d linkDelegate) Update(_ tea.Msg, _ *list.Model) tea.Cmd { return nil }
 
 func (d linkDelegate) Render(w io.Writer, m list.Model, index int, listItem list.Item) {
-	item, ok := listItem.(linkItem)
+	link, ok := listItem.(resolvedLink)
 	if !ok {
 		return
 	}
-
-	link := item.link
 
 	// Cursor indicator
 	cursor := "  "
@@ -86,43 +130,31 @@ func (d linkDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 		cursor = ui.Primary.Render("▸ ")
 	}
 
-	// Format the link type label
-	labelCol := lipgloss.NewStyle().Width(12).Render(ui.Muted.Render(item.label + ":"))
-
-	// Get colors from config
-	colors := d.cfg.GetBeanColors(link.bean.Status, link.bean.Type, link.bean.Priority)
-
-	// Calculate max title width using responsive columns
-	baseWidth := d.cols.ID + d.cols.Status + d.cols.Type + 12 + 4 // label + cursor + padding
-	if d.cols.ShowTags {
-		baseWidth += d.cols.Tags
+	b := link.bean
+	width := m.Width()
+	title := detailLine(b.Title)
+	label := lipgloss.NewStyle().Width(12).Render(ui.Muted.Render(link.label + ":"))
+	if width < 42 {
+		if width < 16+len(b.ID) {
+			label = ""
+		}
+		fmt.Fprint(w, ansi.Truncate(cursor+label+ui.ID.Render(b.ID)+" "+title, width, "…"))
+		return
 	}
-	maxTitleWidth := max(10, d.width-baseWidth-8) // 8 for border padding
 
-	// Use shared bean row rendering (without cursor, we handle it separately)
-	row := ui.RenderBeanRow(
-		link.bean.ID,
-		link.bean.Status,
-		link.bean.Type,
-		link.bean.Title,
-		ui.BeanRowConfig{
-			StatusColor:   colors.StatusColor,
-			TypeColor:     colors.TypeColor,
-			PriorityColor: colors.PriorityColor,
-			Priority:      link.bean.Priority,
-			IsArchive:     colors.IsArchive,
-			MaxTitleWidth: maxTitleWidth,
-			ShowCursor:    false,
-			IsSelected:    false,
-			Tags:          link.bean.Tags,
-			ShowTags:      d.cols.ShowTags,
-			TagsColWidth:  d.cols.Tags,
-			MaxTags:       d.cols.MaxTags,
-			UseFullNames:  true, // Full type/status names in detail view
-		},
-	)
-
-	fmt.Fprint(w, cursor+labelCol+row)
+	colors := d.cfg.GetBeanColors(b.Status, b.Type, b.Priority)
+	row := ui.RenderBeanRow(b.ID, b.Status, b.Type, title, ui.BeanRowConfig{
+		StatusColor:   colors.StatusColor,
+		TypeColor:     colors.TypeColor,
+		PriorityColor: colors.PriorityColor,
+		Priority:      b.Priority,
+		IsArchive:     colors.IsArchive,
+		UseFullNames:  width >= 70,
+	})
+	if d.cols.ShowTags {
+		row += "  " + ui.RenderTagsCompact(b.Tags, d.cols.MaxTags)
+	}
+	fmt.Fprint(w, ansi.Truncate(cursor+label+detailLine(row), width, "…"))
 }
 
 // detailModel displays a single bean's details
@@ -134,87 +166,36 @@ type detailModel struct {
 	width         int
 	height        int
 	ready         bool
-	links         []resolvedLink       // combined outgoing + incoming links
-	linkList      list.Model           // list component for links (supports filtering)
-	linksActive   bool                 // true = links section focused
-	cols          ui.ResponsiveColumns // responsive column widths for links
-	statusMessage string               // Status message to display in footer
+	links         []resolvedLink
+	linkSummary   string
+	linkList      list.Model
+	linksActive   bool
+	header        string // empty if metadata is inside the scrollable viewport
+	framed        bool
+	singlePane    bool
+	statusMessage string
 }
 
 func newDetailModel(b *bean.Bean, resolver *beangraph.CoreResolver, cfg *config.Config, width, height int) detailModel {
 	m := detailModel{
-		bean:        b,
-		resolver:    resolver,
-		config:      cfg,
-		width:       width,
-		height:      height,
-		ready:       true,
-		linksActive: false,
+		bean:     b,
+		resolver: resolver,
+		config:   cfg,
+		viewport: viewport.New(1, 1),
 	}
-
-	// Resolve all links
-	m.links = m.resolveAllLinks()
-
-	// Check if any linked beans have tags
-	hasTags := false
-	for _, link := range m.links {
-		if len(link.bean.Tags) > 0 {
-			hasTags = true
-			break
-		}
-	}
-
-	// Calculate responsive columns for links section
-	// Account for the label column (12 chars) + cursor (2 chars) + border padding
-	linkAreaWidth := width - 12 - 2 - 8
-	m.cols = ui.CalculateResponsiveColumns(linkAreaWidth, hasTags)
-
-	// Initialize link list with items
+	m.links, m.linkSummary = m.resolveAllLinks()
+	m.linksActive = len(m.links) > 0
 	m.linkList = m.createLinkList()
-
-	// If there are links, select first one and focus links by default
-	if len(m.links) > 0 {
-		m.linksActive = true
-	}
-
-	// Calculate header height dynamically
-	headerHeight := m.calculateHeaderHeight()
-	footerHeight := 2
-	vpWidth := width - 4
-	vpHeight := height - headerHeight - footerHeight
-
-	m.viewport = viewport.New(vpWidth, vpHeight)
-	m.viewport.SetContent(m.renderBody(vpWidth))
-
+	m.resize(width, height)
 	return m
 }
 
-// createLinkList creates a new list.Model for the links
 func (m detailModel) createLinkList() list.Model {
-	delegate := linkDelegate{
-		cfg:   m.config,
-		width: m.width,
-		cols:  m.cols,
-	}
-
-	// Convert links to list items
 	items := make([]list.Item, len(m.links))
 	for i, link := range m.links {
-		items[i] = linkItem{
-			link:  link,
-			cfg:   m.config,
-			width: m.width,
-			cols:  m.cols,
-			label: m.formatLinkLabel(link.linkType, link.incoming),
-		}
+		items[i] = link
 	}
-
-	// Calculate list height: show all links up to 1/3 of screen height
-	// Add 2 for the title row and padding
-	maxHeight := max(3, m.height/3)
-	listHeight := min(len(m.links), maxHeight) + 2
-
-	l := list.New(items, delegate, m.width-8, listHeight)
+	l := list.New(items, linkDelegate{cfg: m.config}, 1, 2)
 	l.Title = "Linked Beans"
 	l.SetShowStatusBar(false)
 	l.SetShowHelp(false)
@@ -241,52 +222,10 @@ func (m detailModel) Init() tea.Cmd {
 
 func (m detailModel) Update(msg tea.Msg) (detailModel, tea.Cmd) {
 	var cmd tea.Cmd
-	var cmds []tea.Cmd
-
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-
-		// Recalculate responsive columns for links
-		hasTags := false
-		for _, link := range m.links {
-			if len(link.bean.Tags) > 0 {
-				hasTags = true
-				break
-			}
-		}
-		linkAreaWidth := msg.Width - 12 - 2 - 8
-		m.cols = ui.CalculateResponsiveColumns(linkAreaWidth, hasTags)
-
-		// Update link list delegate with new dimensions
-		m.updateLinkListDelegate()
-
-		// Update link list size: show all links up to 1/3 of screen height
-		// Add 2 for the title row and padding
-		maxHeight := max(3, msg.Height/3)
-		listHeight := min(len(m.links), maxHeight) + 2
-		m.linkList.SetSize(msg.Width-8, listHeight)
-
-		headerHeight := m.calculateHeaderHeight()
-		footerHeight := 2
-		vpWidth := msg.Width - 4
-		vpHeight := msg.Height - headerHeight - footerHeight
-
-		// Ensure vpHeight doesn't go negative
-		if vpHeight < 1 {
-			vpHeight = 1
-		}
-
-		if !m.ready {
-			m.viewport = viewport.New(vpWidth, vpHeight)
-			m.viewport.SetContent(m.renderBody(vpWidth))
-			m.ready = true
-		} else {
-			m.viewport.Width = vpWidth
-			m.viewport.Height = vpHeight
-			m.viewport.SetContent(m.renderBody(vpWidth))
-		}
+		m.resize(msg.Width, msg.Height)
+		return m, nil
 
 	case tea.KeyMsg:
 		// If links list is filtering, let it handle all keys except quit
@@ -311,8 +250,8 @@ func (m detailModel) Update(msg tea.Msg) (detailModel, tea.Cmd) {
 		case "enter":
 			// Navigate to selected link
 			if m.linksActive {
-				if item, ok := m.linkList.SelectedItem().(linkItem); ok {
-					targetBean := item.link.bean
+				if item, ok := m.linkList.SelectedItem().(resolvedLink); ok {
+					targetBean := item.bean
 					return m, func() tea.Msg {
 						return selectBeanMsg{bean: targetBean}
 					}
@@ -390,296 +329,236 @@ func (m detailModel) Update(msg tea.Msg) (detailModel, tea.Cmd) {
 	// Forward updates to the appropriate component
 	if m.linksActive && len(m.links) > 0 {
 		m.linkList, cmd = m.linkList.Update(msg)
-		cmds = append(cmds, cmd)
 	} else {
 		m.viewport, cmd = m.viewport.Update(msg)
-		cmds = append(cmds, cmd)
 	}
-
-	return m, tea.Batch(cmds...)
+	return m, cmd
 }
 
-// updateLinkListDelegate updates the link list delegate with current dimensions
-func (m *detailModel) updateLinkListDelegate() {
-	delegate := linkDelegate{
-		cfg:   m.config,
-		width: m.width,
-		cols:  m.cols,
+// detailLine keeps titles, link rows and diagnostics on one terminal line.
+func detailLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case '\n', '\r', '\t':
+			return ' '
+		}
+		return r
+	}, s)
+}
+
+func (m *detailModel) resize(width, height int) {
+	m.width, m.height = width, height
+	m.framed = width >= 24 && height >= 14
+	frame := 0
+	if m.framed {
+		frame = 2
 	}
-	m.linkList.SetDelegate(delegate)
+	inner := max(1, width-frame)
+	available := max(1, height-1) // reserve the last row for the footer
+	m.singlePane = len(m.links) > 0 && available < 3
+	if len(m.links) > 0 {
+		hasTags := slices.ContainsFunc(m.links, func(l resolvedLink) bool { return len(l.bean.Tags) > 0 })
+		m.linkList.SetDelegate(linkDelegate{cfg: m.config, cols: ui.CalculateResponsiveColumns(inner-14, hasTags)})
+		listHeight := 1 + min(len(m.links), max(1, height/3)) // title and visible links
+		m.linkList.SetSize(inner, listHeight)
+		m.linkList.FilterInput.Width = max(1, m.linkList.FilterInput.Width)
+		if !m.singlePane {
+			available -= listHeight + frame
+		}
+	}
+
+	// Measure actual wrapped metadata. If pinning it would crowd out the
+	// description, keep it accessible at the top of the scrollable content.
+	header := m.renderHeader(inner)
+	headerHeight := lipgloss.Height(header) + frame
+	pinned := available-headerHeight-frame >= 3
+	reflow := !m.ready || m.viewport.Width != inner || pinned != (m.header != "")
+	m.header = ""
+	if pinned {
+		m.header = header
+		available -= headerHeight
+	}
+	m.viewport.Width = inner
+	m.viewport.Height = max(1, available-frame)
+	if reflow {
+		content := renderMarkdownBody(m.bean.Body, inner)
+		if !pinned {
+			content = header + "\n\n" + content
+		}
+		m.viewport.SetContent(content)
+	}
+	m.viewport.SetYOffset(m.viewport.YOffset)
+	m.ready = true
 }
 
 func (m detailModel) View() string {
 	if !m.ready {
 		return "Loading..."
 	}
+	if m.width < 1 || m.height < 1 {
+		return ""
+	}
 
-	// Header (bean info only, no links)
-	header := m.renderHeader()
-
-	// Links section (if any)
-	var linksSection string
-	if len(m.links) > 0 {
-		linksBorderColor := ui.ColorMuted
-		if m.linksActive {
-			linksBorderColor = ui.ColorPrimary
+	panel := func(content string, active bool) string {
+		if !m.framed {
+			return lipgloss.NewStyle().MaxWidth(m.width).Render(content)
 		}
-		linksBorder := lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(linksBorderColor).
-			Width(m.width - 4)
-		linksSection = linksBorder.Render(m.linkList.View()) + "\n"
-	}
-
-	// Body
-	bodyBorderColor := ui.ColorMuted
-	if !m.linksActive {
-		bodyBorderColor = ui.ColorPrimary
-	}
-	bodyBorder := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(bodyBorderColor).
-		Width(m.width - 4)
-	body := bodyBorder.Render(m.viewport.View())
-
-	// Footer
-	scrollPct := int(m.viewport.ScrollPercent() * 100)
-	footer := helpStyle.Render(fmt.Sprintf("%d%%", scrollPct)) + "  "
-	if len(m.links) > 0 {
-		footer += helpKeyStyle.Render("tab") + " " + helpStyle.Render("switch") + "  "
-		if m.linksActive {
-			footer += helpKeyStyle.Render("/") + " " + helpStyle.Render("filter") + "  "
+		color := ui.ColorMuted
+		if active {
+			color = ui.ColorPrimary
 		}
-		footer += helpKeyStyle.Render("enter") + " " + helpStyle.Render("go to") + "  "
+		return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(color).
+			Width(m.width - 2).MaxWidth(m.width).Render(content)
 	}
-	footer += helpKeyStyle.Render("b") + " " + helpStyle.Render("blocking") + "  " +
-		helpKeyStyle.Render("e") + " " + helpStyle.Render("edit") + "  " +
-		helpKeyStyle.Render("p") + " " + helpStyle.Render("parent") + "  " +
-		helpKeyStyle.Render("P") + " " + helpStyle.Render("priority") + "  " +
-		helpKeyStyle.Render("s") + " " + helpStyle.Render("status") + "  " +
-		helpKeyStyle.Render("t") + " " + helpStyle.Render("type") + "  " +
-		helpKeyStyle.Render("y") + " " + helpStyle.Render("copy id") + "  " +
-		helpKeyStyle.Render("j/k") + " " + helpStyle.Render("scroll") + "  " +
-		helpKeyStyle.Render("?") + " " + helpStyle.Render("help") + "  " +
-		helpKeyStyle.Render("esc") + " " + helpStyle.Render("back") + "  " +
-		helpKeyStyle.Render("q") + " " + helpStyle.Render("quit")
 
-	// Prepend status message if present
+	var sections []string
+	if m.header != "" {
+		sections = append(sections, panel(m.header, false))
+	}
+	if len(m.links) > 0 && (!m.singlePane || m.linksActive) {
+		links := m.linkList.View()
+		if m.height <= 2 {
+			title, selected, _ := strings.Cut(links, "\n")
+			links = selected
+			if m.linkList.FilterState() == list.Filtering {
+				links = title
+			}
+		}
+		sections = append(sections, panel(links, m.linksActive))
+	}
+	if !m.singlePane || !m.linksActive {
+		sections = append(sections, panel(m.viewport.View(), !m.linksActive))
+	}
+	if m.height > 1 {
+		sections = append(sections, m.renderFooter())
+	} else if m.statusMessage != "" {
+		return m.renderFooter()
+	}
+	return strings.Join(sections, "\n")
+}
+
+func (m detailModel) renderFooter() string {
+	var footer strings.Builder
+	remaining := m.width
+	add := func(text string) {
+		w := lipgloss.Width(text)
+		if w > remaining {
+			return
+		}
+		if footer.Len() > 0 {
+			footer.WriteString("  ")
+		}
+		footer.WriteString(text)
+		remaining -= w + 2
+	}
+	hint := func(key, label string) {
+		if len(key)+1+len(label) <= remaining {
+			add(helpKeyStyle.Render(key) + " " + helpStyle.Render(label))
+		}
+	}
+
 	if m.statusMessage != "" {
-		statusStyle := lipgloss.NewStyle().Foreground(ui.ColorSuccess).Bold(true)
-		footer = statusStyle.Render(m.statusMessage) + "  " + footer
+		style := ui.Success
+		if strings.HasPrefix(m.statusMessage, "Error:") || strings.HasPrefix(m.statusMessage, "Failed") {
+			style = ui.Danger
+		}
+		add(style.Bold(true).Render(ansi.Truncate(detailLine(m.statusMessage), remaining, "…")))
 	}
-
-	return header + "\n" + linksSection + body + "\n" + footer
-}
-
-func (m detailModel) calculateHeaderHeight() int {
-	// Base: title line + ID/status line + borders/padding = ~6
-	baseHeight := 6
-
-	// Add height for links section (separate bordered box)
+	if m.linksActive && m.linkList.FilterState() == list.Filtering {
+		hint("esc", "cancel")
+		hint("enter", "apply")
+		return footer.String()
+	}
+	hint("esc", "back")
 	if len(m.links) > 0 {
-		// Links list height + borders (matches createLinkList calculation)
-		// +2 for title row and padding, +3 for borders and spacing
-		maxHeight := max(3, m.height/3)
-		listHeight := min(len(m.links), maxHeight) + 2
-		baseHeight += listHeight + 3
-	}
-
-	return baseHeight
-}
-
-func (m detailModel) renderHeader() string {
-	// Title
-	title := detailTitleStyle.Render(m.bean.Title)
-
-	// ID
-	id := ui.ID.Render(m.bean.ID)
-
-	// Status badge
-	statusCfg := m.config.GetStatus(m.bean.Status)
-	statusColor := "gray"
-	if statusCfg != nil {
-		statusColor = statusCfg.Color
-	}
-	isArchive := m.config.IsArchiveStatus(m.bean.Status)
-	status := ui.RenderStatusWithColor(m.bean.Status, statusColor, isArchive)
-
-	// Build header content
-	var headerContent strings.Builder
-	headerContent.WriteString(title)
-	headerContent.WriteString("\n")
-	headerContent.WriteString(id + "  " + status)
-
-	// Add tags if present
-	if len(m.bean.Tags) > 0 {
-		headerContent.WriteString("  ")
-		headerContent.WriteString(ui.RenderTags(m.bean.Tags))
-	}
-
-	// Header box style - always muted border (not focused, links section is separate)
-	headerBox := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(ui.ColorMuted).
-		Padding(0, 1).
-		Width(m.width - 4)
-
-	return headerBox.Render(headerContent.String())
-}
-
-// formatLinkLabel returns a human-readable label for the link type
-func (m detailModel) formatLinkLabel(linkType string, incoming bool) string {
-	if incoming {
-		switch linkType {
-		case "blocking":
-			return "Blocked by"
-		case "parent":
-			return "Child"
-		default:
-			return linkType + " (incoming)"
+		hint("tab", "switch")
+		if m.linksActive {
+			hint("enter", "go to")
+			hint("/", "filter")
 		}
 	}
-
-	// Outgoing labels - capitalize first letter
-	switch linkType {
-	case "blocking":
-		return "Blocking"
-	case "parent":
-		return "Parent"
-	default:
-		return linkType
+	hint("?", "help")
+	hint("e", "editor")
+	if !m.linksActive {
+		add(helpStyle.Render(fmt.Sprintf("%d%%", int(m.viewport.ScrollPercent()*100))))
 	}
+	hint("j/k", "scroll")
+	hint("b", "blocking")
+	hint("p", "parent")
+	hint("P", "priority")
+	hint("s", "status")
+	hint("t", "type")
+	hint("y", "copy id")
+	hint("q", "quit")
+	return footer.String()
 }
 
-func (m detailModel) resolveAllLinks() []resolvedLink {
-	var links []resolvedLink
+func (m detailModel) renderHeader(width int) string {
+	b := m.bean
+	colors := m.config.GetBeanColors(b.Status, b.Type, b.Priority)
+	badges := []string{ui.ID.Render(b.ID), ui.RenderStatusWithColor(b.Status, colors.StatusColor, colors.IsArchive)}
+	if b.Type != "" {
+		badges = append(badges, ui.RenderTypeWithColor(b.Type, colors.TypeColor))
+	}
+	if b.Priority != "" {
+		badges = append(badges, ui.RenderPriorityWithColor(b.Priority, colors.PriorityColor))
+	}
+	if len(b.Tags) > 0 {
+		badges = append(badges, ui.RenderTags(b.Tags))
+	}
+	title := detailTitleStyle.Render(detailLine(b.Title))
+	lines := []string{title, strings.Join(badges, " ")}
+	if b.Path != "" {
+		lines = append(lines, ui.Path.Render("Path: "+b.Path))
+	}
+	var dates []string
+	if b.CreatedAt != nil {
+		dates = append(dates, "Created: "+b.CreatedAt.Format(time.RFC3339))
+	}
+	if b.UpdatedAt != nil {
+		dates = append(dates, "Updated: "+b.UpdatedAt.Format(time.RFC3339))
+	}
+	if len(dates) > 0 {
+		lines = append(lines, ui.Muted.Render(strings.Join(dates, "  ")))
+	}
+
+	if m.linkSummary != "" {
+		lines = append(lines, ui.Muted.Render(m.linkSummary))
+	}
+	return ansi.Wrap(strings.Join(lines, "\n"), width, "")
+}
+
+func (m detailModel) resolveAllLinks() ([]resolvedLink, string) {
 	ctx := context.Background()
-	// Resolve outgoing links via core resolver
-	if blocking, _ := m.resolver.BeanBlocking(ctx, m.bean, nil); blocking != nil {
-		for _, b := range blocking {
-			links = append(links, resolvedLink{linkType: "blocking", bean: b, incoming: false})
+	var links []resolvedLink
+	var counts []string
+	seen := make(map[string]string)
+	add := func(label, category string, targets []*bean.Bean) {
+		start := len(links)
+		for _, b := range targets {
+			// Keep distinct explicit relationships to the same bean, but don't
+			// duplicate them when the description also mentions that bean.
+			if b.ID == m.bean.ID || seen[b.ID] == label || (label == "Reference" && seen[b.ID] != "") {
+				continue
+			}
+			links = append(links, resolvedLink{label: label, bean: b})
+			seen[b.ID] = label
+		}
+		if n := len(links) - start; n > 0 {
+			counts = append(counts, fmt.Sprintf("%s: %d", category, n))
 		}
 	}
+
+	// Each resolver already returns its category in the project's bean order.
+	blockedBy, _ := m.resolver.BeanBlockedBy(ctx, m.bean, nil)
+	add("Blocked by", "Blocked by", blockedBy)
+	blocking, _ := m.resolver.BeanBlocking(ctx, m.bean, nil)
+	add("Blocking", "Blocking", blocking)
+	children, _ := m.resolver.BeanChildren(ctx, m.bean, nil)
+	add("Child", "Children", children)
 	if parent, _ := m.resolver.BeanParent(ctx, m.bean); parent != nil {
-		links = append(links, resolvedLink{linkType: "parent", bean: parent, incoming: false})
+		add("Parent", "Parent", []*bean.Bean{parent})
 	}
-
-	// Resolve incoming links via core resolver
-	if blockedBy, _ := m.resolver.BeanBlockedBy(ctx, m.bean, nil); blockedBy != nil {
-		for _, b := range blockedBy {
-			links = append(links, resolvedLink{linkType: "blocking", bean: b, incoming: true})
-		}
-	}
-	if children, _ := m.resolver.BeanChildren(ctx, m.bean, nil); children != nil {
-		for _, b := range children {
-			links = append(links, resolvedLink{linkType: "parent", bean: b, incoming: true})
-		}
-	}
-
-	// Sort all links by link type label first, then by bean status/type/title
-	// This keeps link categories together while ordering beans consistently with the main list
-	statusNames := m.config.StatusNames()
-	typeNames := m.config.TypeNames()
-	sort.Slice(links, func(i, j int) bool {
-		// First: group by link label (e.g., "Child", "Parent", "Blocks", etc.)
-		labelI := m.formatLinkLabel(links[i].linkType, links[i].incoming)
-		labelJ := m.formatLinkLabel(links[j].linkType, links[j].incoming)
-		if labelI != labelJ {
-			return labelI < labelJ
-		}
-		// Within same link type: sort by status, priority, type, then title
-		priorityNames := m.config.PriorityNames()
-		return compareBeansByStatusPriorityAndType(links[i].bean, links[j].bean, statusNames, priorityNames, typeNames)
-	})
-
-	return links
-}
-
-// compareBeansByStatusPriorityAndType compares two beans using the same ordering as bean.SortByStatusPriorityAndType.
-func compareBeansByStatusPriorityAndType(a, b *bean.Bean, statusNames, priorityNames, typeNames []string) bool {
-	// Build order maps
-	statusOrder := make(map[string]int)
-	for i, s := range statusNames {
-		statusOrder[s] = i
-	}
-	priorityOrder := make(map[string]int)
-	for i, p := range priorityNames {
-		priorityOrder[p] = i
-	}
-	typeOrder := make(map[string]int)
-	for i, t := range typeNames {
-		typeOrder[t] = i
-	}
-
-	// Find the index of "normal" priority for beans without priority set
-	normalPriorityOrder := len(priorityNames)
-	for i, p := range priorityNames {
-		if p == "normal" {
-			normalPriorityOrder = i
-			break
-		}
-	}
-
-	// Helper to get order with unrecognized values sorted last
-	getStatusOrder := func(status string) int {
-		if order, ok := statusOrder[status]; ok {
-			return order
-		}
-		return len(statusNames)
-	}
-	getPriorityOrder := func(priority string) int {
-		if priority == "" {
-			return normalPriorityOrder
-		}
-		if order, ok := priorityOrder[priority]; ok {
-			return order
-		}
-		return len(priorityNames)
-	}
-	getTypeOrder := func(typ string) int {
-		if order, ok := typeOrder[typ]; ok {
-			return order
-		}
-		return len(typeNames)
-	}
-
-	// Primary: status order
-	oi, oj := getStatusOrder(a.Status), getStatusOrder(b.Status)
-	if oi != oj {
-		return oi < oj
-	}
-	// Secondary: priority order
-	pi, pj := getPriorityOrder(a.Priority), getPriorityOrder(b.Priority)
-	if pi != pj {
-		return pi < pj
-	}
-	// Tertiary: type order
-	ti, tj := getTypeOrder(a.Type), getTypeOrder(b.Type)
-	if ti != tj {
-		return ti < tj
-	}
-	// Quaternary: title (case-insensitive)
-	return strings.ToLower(a.Title) < strings.ToLower(b.Title)
-}
-
-
-func (m detailModel) renderBody(_ int) string {
-	if m.bean.Body == "" {
-		return lipgloss.NewStyle().
-			Foreground(ui.ColorMuted).
-			Padding(0, 1).
-			Render("No description")
-	}
-
-	renderer := getGlamourRenderer()
-	if renderer == nil {
-		return m.bean.Body
-	}
-
-	rendered, err := renderer.Render(m.bean.Body)
-	if err != nil {
-		return m.bean.Body
-	}
-
-	return strings.TrimSpace(rendered)
+	add("Reference", "References", markdownReferences(m.bean.Body, m.resolver))
+	return links, strings.Join(counts, "  ")
 }
