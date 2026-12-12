@@ -8,11 +8,15 @@
 
 This is [hamstah/beans](https://github.com/hamstah/beans), a fork of Hendrik Mans’s [original Beans](https://github.com/hmans/beans). For background on the original project and its direction, read [An Update on Beans](https://hmans.dev/blog/beans-update).
 
-[![Watch the Beans demo: creating a task under the Atlas weekend ride epic in the terminal](docs/beans-demo.png)][demo]
+[![Watch the Beans demo: creating a task under the Atlas weekend ride epic in the terminal](docs/beans-demo.png)](#atlas-demo)
 
-[Watch the 36-second demo (MP4)][demo] · [Install](#installation) · [Quick start](#quick-start) · [Terminal shortcuts](#terminal-ui) · [Web UI](#web-ui) · [Agent setup](#coding-agents) · [Build from source](#building-from-source)
+[Install](#installation) · [Quick start](#quick-start) · [Terminal shortcuts](#terminal-ui) · [Web UI](#web-ui) · [Agent setup](#coding-agents) · [Build from source](#building-from-source)
 
-[demo]: https://raw.githubusercontent.com/hamstah/beans/master/docs/beans-demo.mp4
+## Atlas demo
+
+Follow a bean from the CLI to the terminal and web UI in 36 seconds.
+
+https://github.com/user-attachments/assets/30053edb-80e6-4990-b806-fdfa612d5302
 
 **Original Beans announcement trailer** by Hendrik Mans
 
