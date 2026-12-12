@@ -8,7 +8,7 @@
 
 This is [hamstah/beans](https://github.com/hamstah/beans), a fork of Hendrik Mans’s [original Beans](https://github.com/hmans/beans). For background on the original project and its direction, read [An Update on Beans](https://hmans.dev/blog/beans-update).
 
-[![Watch the Beans demo: the Atlas cycling project in the terminal tree view](docs/beans-demo.png)][demo]
+[![Watch the Beans demo: creating a task under the Atlas weekend ride epic in the terminal](docs/beans-demo.png)][demo]
 
 [Watch the 36-second demo (MP4)][demo] · [Install](#installation) · [Quick start](#quick-start) · [Terminal shortcuts](#terminal-ui) · [Web UI](#web-ui) · [Agent setup](#coding-agents) · [Build from source](#building-from-source)
 
@@ -83,12 +83,17 @@ Run `beans-tui`. Press `?` for the shortcuts available in the current view or `q
 | Switch columns in backlog or board | `h` / `l` to navigate, `H` / `L` to move a bean (root beans only in backlog) |
 | Filter by title, ID, type, status or tag | `/` to search, `g` then `t` to pick a tag, `Esc` to clear |
 | Create or edit | `c` to create, `E` to edit, `Ctrl+S` to save, `e` for your external editor |
+| Quick create | `Enter` moves from title to description. `Alt+P` toggles the highlighted bean as parent. `Ctrl+T` creates in Todo regardless of the selected status. |
 | Control the preview | `v` to toggle, `[` / `]` to resize, `Tab` to focus for scrolling |
 | Follow relationships and Markdown references | `Enter` to open details, `Tab` to switch to links, `Enter` to follow |
+| Manage dependencies | `b` to choose which beans the current bean blocks, `Space` to toggle, `Enter` to apply |
 | Archive completed or scrapped beans | `Space` to mark, `a` to review and confirm, `A` to toggle archived beans |
 | Archive all matching completed beans | `Ctrl+A`, then confirm |
 
 Search opens matching branches temporarily. Clear the filter to restore your folds or reorder beans. The TUI saves the view, selections, filters and preview layout per checkout under `$XDG_STATE_HOME/beans/tui` (default `~/.local/state/beans/tui`).
+
+<a href="docs/beans-edit.png"><img src="docs/beans-edit.png" width="49%" alt="Edit Bean form with the weekend ride checklist in Markdown"></a>
+<a href="docs/beans-blocking.png"><img src="docs/beans-blocking.png" width="49%" alt="Blocking picker showing that Plan a weekend ride blocks Share a ride"></a>
 
 ## Web UI
 
