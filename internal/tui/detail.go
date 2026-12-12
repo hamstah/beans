@@ -46,7 +46,11 @@ func renderMarkdownBody(body string, width int) string {
 	markdownRenderer.Lock()
 	defer markdownRenderer.Unlock()
 	if markdownRenderer.width != width {
-		term, err := glamour.NewTermRenderer(glamour.WithStandardStyle("dark"), glamour.WithWordWrap(width))
+		term, err := glamour.NewTermRenderer(
+			glamour.WithStyles(markdownStyle()),
+			glamour.WithColorProfile(lipgloss.ColorProfile()),
+			glamour.WithWordWrap(width),
+		)
 		if err != nil {
 			return ansi.Wrap(body, width, "")
 		}
@@ -57,7 +61,12 @@ func renderMarkdownBody(body string, width int) string {
 	if err != nil {
 		return ansi.Wrap(body, width, "")
 	}
-	rendered = strings.TrimSpace(rendered)
+	// Glamour can start a list or code block with a padded blank line.
+	// Keep the first content line's indentation, including literal code.
+	rendered = strings.TrimRight(rendered, " \t\r\n")
+	if first, rest, ok := strings.Cut(rendered, "\n"); ok && strings.TrimSpace(first) == "" {
+		rendered = rest
+	}
 	// Long unbroken strings and code blocks may exceed Glamour's wrap width.
 	if lipgloss.Width(rendered) > width {
 		return ansi.Hardwrap(rendered, width, true)
@@ -344,11 +353,11 @@ func detailLine(s string) string {
 func (m *detailModel) resize(width, height int) {
 	m.width, m.height = width, height
 	m.framed = width >= 24 && height >= 14
-	frame := 0
+	frameWidth, frame := 0, 0
 	if m.framed {
-		frame = 2
+		frameWidth, frame = panelStyle.Padding(0, 1).GetFrameSize()
 	}
-	inner := max(1, width-frame)
+	inner := max(1, width-frameWidth)
 	available := max(1, height-1) // reserve the last row for the footer
 	m.singlePane = len(m.links) > 0 && available < 3
 	if len(m.links) > 0 {
@@ -398,7 +407,7 @@ func (m detailModel) View() string {
 		if !m.framed {
 			return lipgloss.NewStyle().MaxWidth(m.width).Render(content)
 		}
-		return panelFrame(active).Width(m.width - 2).MaxWidth(m.width).Render(content)
+		return panelFrame(active).Padding(0, 1).Width(m.width - 2).MaxWidth(m.width).Render(content)
 	}
 
 	var sections []string

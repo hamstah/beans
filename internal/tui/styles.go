@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 
+	"github.com/charmbracelet/glamour/ansi"
+	"github.com/charmbracelet/glamour/styles"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
@@ -22,6 +24,33 @@ var (
 	helpKeyStyle     = listTitleStyle
 	panelStyle       = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(rule)
 )
+
+func markdownStyle() ansi.StyleConfig {
+	s := styles.LightStyleConfig
+	highlight, text, subtle, tint := accent.Light, ink.Light, muted.Light, selection.Light
+	theme := "github"
+	if lipgloss.HasDarkBackground() {
+		s = styles.DarkStyleConfig
+		highlight, text, subtle, tint = accent.Dark, ink.Dark, muted.Dark, selection.Dark
+		theme = "github-dark"
+	}
+
+	// The panel already provides the gutters. Glamour starts each following
+	// paragraph or list on a new line, so headings need no trailing blank.
+	s.Document = ansi.StyleBlock{}
+	s.Heading = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Color: &highlight, Bold: new(true)}}
+	s.H1 = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Underline: new(true)}}
+	s.H2 = ansi.StyleBlock{}
+	s.H3 = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Color: &text}}
+	s.H4 = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Color: &subtle}}
+	s.H5, s.H6 = s.H4, s.H4
+
+	s.List.Indent = new(uint(1))
+	s.Item.Color, s.Enumeration.Color, s.Task.Color = &highlight, &highlight, &highlight
+	s.Code = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Color: &highlight, BackgroundColor: &tint}}
+	s.CodeBlock = ansi.StyleCodeBlock{Theme: theme, StyleBlock: ansi.StyleBlock{Indent: new(uint(2))}}
+	return s
+}
 
 func panelFrame(focused bool) lipgloss.Style {
 	if focused {

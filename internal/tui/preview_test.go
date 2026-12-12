@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/pkg/bean"
 )
 
@@ -41,9 +43,37 @@ func TestPreviewView(t *testing.T) {
 		t.Error("preview should contain type")
 	}
 
-	// Should contain body content
-	if !strings.Contains(view, "Summary") {
-		t.Error("preview should contain body")
+	if !strings.Contains(view, "Summary") || strings.Contains(view, "##") {
+		t.Errorf("expected a rendered heading in preview:\n%s", view)
+	}
+}
+
+func TestMarkdownHeadings(t *testing.T) {
+	for level := 1; level <= 6; level++ {
+		md := strings.Repeat("#", level) + " Changes\n\nFix #42 in `serve.go`."
+		lines := strings.Split(ansi.Strip(renderMarkdownBody(md, 40)), "\n")
+		if len(lines) != 2 || strings.TrimRight(lines[0], " ") != "Changes" ||
+			strings.TrimRight(lines[1], " ") != "Fix #42 in serve.go." {
+			t.Errorf("level %d: heading and paragraph should align without markup: %q", level, lines)
+		}
+	}
+}
+
+func TestMarkdownListsAndCode(t *testing.T) {
+	md := "## Plan\n\n- First\n  - Nested\n- Last\n\n```sh\n## literal\n  echo hello\n```\n"
+	body := ansi.Strip(renderMarkdownBody(md, 24))
+	for _, want := range []string{" • First", "   • Nested", " • Last", "  ## literal", "    echo hello"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in:\n%s", want, body)
+		}
+	}
+	code := ansi.Strip(renderMarkdownBody("```text\n  first\n  second\n```", 24))
+	if !strings.HasPrefix(code, "    first") || !strings.Contains(code, "\n    second") {
+		t.Errorf("leading code block lost indentation: %q", code)
+	}
+	long := renderMarkdownBody("```go\n"+strings.Repeat("x", 50)+"\n```", 24)
+	if lipgloss.Width(long) > 24 || strings.Count(ansi.Strip(long), "x") != 50 {
+		t.Fatalf("code did not fit the panel intact: %q", long)
 	}
 }
 
