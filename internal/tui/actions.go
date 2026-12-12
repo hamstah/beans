@@ -24,7 +24,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		case "t":
 			return func() tea.Msg { return openTagPickerMsg{} }
 		case "g":
-			m.navigate("home", a.panelHeight())
+			m.lanes[m.column].control.GoToStart()
 		}
 		return nil
 	}
@@ -63,7 +63,6 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 	case "/":
 		a.preview.focused = false
 		m.beforeFilter = m.filter.Value()
-		m.filter.Width = max(1, a.width-a.previewWidth()-4)
 		m.filter.CursorEnd()
 		return m.filter.Focus()
 	case "g":
@@ -75,8 +74,8 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		a.requestArchive(m.targets())
 	case "ctrl+a":
 		var targets []*bean.Bean
-		for _, l := range m.lanes {
-			for _, row := range l.rows {
+		for i := range m.lanes {
+			for _, row := range m.lanes[i].rows {
 				if row.Matched && row.Bean.Status == "completed" && !isArchived(row.Bean) {
 					targets = append(targets, row.Bean)
 				}
@@ -186,7 +185,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 			a.preview.viewport, cmd = a.preview.viewport.Update(msg)
 			return cmd
 		}
-		m.navigate(key, a.panelHeight())
+		return m.navigate(msg)
 	}
 	return nil
 }

@@ -2,103 +2,59 @@ package tui
 
 import "github.com/charmbracelet/bubbles/key"
 
-// KeyMap defines the key bindings for the TUI
-type KeyMap struct {
-	Up     key.Binding
-	Down   key.Binding
-	Enter  key.Binding
-	Back   key.Binding
-	Quit   key.Binding
-	Help   key.Binding
-	Filter key.Binding
-}
-
-// DefaultKeyMap returns the default key bindings
-func DefaultKeyMap() KeyMap {
-	return KeyMap{
-		Up: key.NewBinding(
-			key.WithKeys("up", "k"),
-			key.WithHelp("↑/k", "up"),
-		),
-		Down: key.NewBinding(
-			key.WithKeys("down", "j"),
-			key.WithHelp("↓/j", "down"),
-		),
-		Enter: key.NewBinding(
-			key.WithKeys("enter"),
-			key.WithHelp("enter", "view"),
-		),
-		Back: key.NewBinding(
-			key.WithKeys("esc", "backspace"),
-			key.WithHelp("esc", "back"),
-		),
-		Quit: key.NewBinding(
-			key.WithKeys("q", "ctrl+c"),
-			key.WithHelp("q", "quit"),
-		),
-		Help: key.NewBinding(
-			key.WithKeys("?"),
-			key.WithHelp("?", "help"),
-		),
-		Filter: key.NewBinding(
-			key.WithKeys("/"),
-			key.WithHelp("/", "filter"),
-		),
+func binding(keys, desc string, aliases ...string) key.Binding {
+	if len(aliases) == 0 {
+		aliases = []string{keys}
 	}
+	return key.NewBinding(key.WithKeys(aliases...), key.WithHelp(keys, desc))
 }
 
-// ShortHelp returns the short help for the list view
-func (k KeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Enter, k.Filter, k.Quit}
-}
+var (
+	viewsKey      = binding("1/2/3", "tree / backlog / board", "1", "2", "3")
+	moveKey       = binding("j/k", "navigate", "j", "k", "down", "up")
+	columnKey     = binding("h/l", "column", "h", "l", "left", "right")
+	pageKey       = binding("pgup/dn", "page", "pgup", "pgdown", "ctrl+f", "ctrl+b")
+	endsKey       = binding("gg/G", "first / last", "g", "G", "home", "end")
+	shiftKey      = binding("H/L", "move column", "H", "L")
+	reorderKey    = binding("J/K", "reorder", "J", "K")
+	filterKey     = binding("/", "filter")
+	tagKey        = binding("g t", "choose tag")
+	openKey       = binding("enter", "open")
+	createKey     = binding("c", "create")
+	editKey       = binding("E", "form")
+	saveKey       = binding("ctrl+s", "save form")
+	editorKey     = binding("e", "editor")
+	markKey       = binding("space", "mark", " ")
+	statusKey     = binding("s", "status")
+	typeKey       = binding("t", "type")
+	priorityKey   = binding("P", "priority")
+	parentKey     = binding("p", "parent")
+	blockingKey   = binding("b", "blocking")
+	copyKey       = binding("y", "copy ID")
+	archiveKey    = binding("a", "archive")
+	archiveAllKey = binding("ctrl+a", "archive matching completed")
+	archivesKey   = binding("A", "toggle archive")
+	previewKey    = binding("v", "preview")
+	resizeKey     = binding("[ ]", "resize preview", "[", "]")
+	focusKey      = binding("tab", "focus preview")
+	scrollKey     = binding("j/k", "scroll", "j", "k", "up", "down")
+	linksKey      = binding("tab", "links / description")
+	followKey     = binding("enter", "follow link")
+	backKey       = binding("esc", "back", "esc", "backspace")
+	clearKey      = binding("esc", "clear", "esc", "backspace")
+	cancelKey     = binding("esc", "cancel")
+	applyKey      = binding("enter", "apply")
+	helpKey       = binding("?", "help")
+	quitKey       = binding("q", "quit")
 
-// FullHelp returns the full help for the list view
-func (k KeyMap) FullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{k.Up, k.Down, k.Enter},
-		{k.Filter, k.Quit, k.Help},
-	}
-}
-
-// DetailKeyMap defines key bindings specific to the detail view
-type DetailKeyMap struct {
-	Up   key.Binding
-	Down key.Binding
-	Back key.Binding
-	Quit key.Binding
-}
-
-// DefaultDetailKeyMap returns the default key bindings for detail view
-func DefaultDetailKeyMap() DetailKeyMap {
-	return DetailKeyMap{
-		Up: key.NewBinding(
-			key.WithKeys("up", "k"),
-			key.WithHelp("↑/k", "scroll up"),
-		),
-		Down: key.NewBinding(
-			key.WithKeys("down", "j"),
-			key.WithHelp("↓/j", "scroll down"),
-		),
-		Back: key.NewBinding(
-			key.WithKeys("esc", "backspace"),
-			key.WithHelp("esc", "back"),
-		),
-		Quit: key.NewBinding(
-			key.WithKeys("q", "ctrl+c"),
-			key.WithHelp("q", "quit"),
-		),
-	}
-}
-
-// ShortHelp returns the short help for the detail view
-func (k DetailKeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Back, k.Quit}
-}
-
-// FullHelp returns the full help for the detail view
-func (k DetailKeyMap) FullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{k.Up, k.Down},
-		{k.Back, k.Quit},
-	}
-}
+	treeHints       = []key.Binding{openKey, filterKey, helpKey, createKey, editKey, editorKey, markKey, archiveKey, previewKey, quitKey}
+	boardHints      = []key.Binding{columnKey, moveKey, helpKey, shiftKey, reorderKey, filterKey, openKey, createKey, editKey, quitKey}
+	markedHints     = []key.Binding{clearKey, statusKey, typeKey, priorityKey, parentKey, archiveKey, copyKey, helpKey}
+	previewHints    = []key.Binding{scrollKey, backKey, resizeKey, openKey, helpKey}
+	filterHints     = []key.Binding{applyKey, cancelKey}
+	pickerHints     = []key.Binding{binding("enter", "select"), filterKey, cancelKey}
+	linkHints       = []key.Binding{backKey, linksKey, followKey, filterKey, editKey, archiveKey, helpKey, editorKey, blockingKey, parentKey, priorityKey, statusKey, typeKey, copyKey, quitKey}
+	bodyHints       = []key.Binding{backKey, scrollKey, editKey, archiveKey, helpKey, editorKey, blockingKey, parentKey, priorityKey, statusKey, typeKey, copyKey, quitKey}
+	linkedBodyHints = append([]key.Binding{linksKey}, bodyHints...)
+	closeHints      = []key.Binding{binding("?/esc", "close", "?", "esc"), scrollKey}
+)

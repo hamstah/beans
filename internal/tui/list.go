@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/list"
+	"github.com/charmbracelet/bubbles/paginator"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -32,10 +34,12 @@ var laneStatuses = [modeCount][]string{{""}, {"todo", "draft"}, {"todo", "in-pro
 
 type lane struct {
 	rows    []ui.FlatItem
-	cursor  int
+	control list.Model
 	roots   int
 	idWidth int
 	hasTags bool
+	active  bool
+	cols    ui.ResponsiveColumns
 }
 
 type listModel struct {
@@ -73,7 +77,7 @@ func (m *listModel) current() *bean.Bean {
 	if len(l.rows) == 0 {
 		return nil
 	}
-	return l.rows[l.cursor].Bean
+	return l.rows[l.control.Index()].Bean
 }
 
 func (m *listModel) currentID() string {
@@ -115,8 +119,15 @@ func (m *listModel) reload(id string) error {
 
 func (m *listModel) rebuild(id string) {
 	statuses := laneStatuses[m.mode]
-	prev := m.lanes
-	m.lanes = make([]lane, len(statuses))
+	if len(m.lanes) != len(statuses) {
+		m.lanes = make([]lane, len(statuses))
+		for i := range m.lanes {
+			m.lanes[i].control = newLaneList()
+		}
+	}
+	for i := range m.lanes {
+		m.lanes[i].rows = nil
+	}
 	m.column = min(m.column, len(statuses)-1)
 	query := strings.ToLower(strings.TrimSpace(m.filter.Value()))
 	var visible, matched []*bean.Bean
@@ -163,15 +174,16 @@ func (m *listModel) rebuild(id string) {
 	}
 	for i := range m.lanes {
 		l := &m.lanes[i]
-		if i < len(prev) {
-			l.cursor = min(prev[i].cursor, max(0, len(l.rows)-1))
-		}
+		l.idWidth, l.hasTags = 0, false
+		cursor := min(l.control.Index(), max(0, len(l.rows)-1))
+		items := make([]list.Item, len(l.rows))
 		for j := range l.rows {
 			row := &l.rows[j]
 			b := row.Bean
 			if b.ID == id {
-				m.column, l.cursor = i, j
+				m.column, cursor = i, j
 			}
+			items[j] = laneItem{row, l, m}
 			if m.selectedBeans[b.ID] {
 				marked[b.ID] = true
 			}
@@ -181,6 +193,9 @@ func (m *listModel) rebuild(id string) {
 			l.idWidth = max(l.idWidth, len(b.ID)+row.Depth*3+1)
 			l.hasTags = l.hasTags || len(b.Tags) > 0
 		}
+		l.control.SetItems(items)
+		l.control.Select(cursor)
+		l.cols = ui.CalculateResponsiveColumns(l.control.Width(), l.hasTags)
 	}
 	if marked != nil {
 		m.selectedBeans = marked
@@ -228,15 +243,13 @@ func (m *listModel) targets() []*bean.Bean {
 	return result
 }
 
-func (m *listModel) navigate(key string, height int) {
+func (m *listModel) navigate(msg tea.KeyMsg) tea.Cmd {
 	l := &m.lanes[m.column]
-	switch key {
+	switch msg.String() {
 	case "left", "h":
 		m.column = max(0, m.column-1)
 	case "right", "l":
 		m.column = min(len(m.lanes)-1, m.column+1)
-	case "k", "up":
-		l.cursor--
 	case " ":
 		if b := m.current(); b != nil {
 			if m.selectedBeans[b.ID] {
@@ -244,18 +257,8 @@ func (m *listModel) navigate(key string, height int) {
 			} else {
 				m.selectedBeans[b.ID] = true
 			}
-			l.cursor++
+			l.control.CursorDown()
 		}
-	case "j", "down":
-		l.cursor++
-	case "pgdown", "ctrl+f":
-		l.cursor += m.pageSize(height)
-	case "pgup", "ctrl+b":
-		l.cursor -= m.pageSize(height)
-	case "home", "g":
-		l.cursor = 0
-	case "end", "G":
-		l.cursor = len(l.rows) - 1
 	case "esc", "backspace":
 		if len(m.selectedBeans) > 0 {
 			clear(m.selectedBeans)
@@ -264,105 +267,195 @@ func (m *listModel) navigate(key string, height int) {
 			m.tagFilter = ""
 			m.rebuild(m.currentID())
 		}
+	default:
+		var cmd tea.Cmd
+		l.control, cmd = l.control.Update(msg)
+		return cmd
 	}
-	l.cursor = max(0, min(l.cursor, len(l.rows)-1))
+	return nil
 }
 
-func (m *listModel) pageSize(height int) int {
-	rows := max(1, height-3) // two borders and the lane title
-	if m.mode == boardMode {
-		return max(1, rows/2)
-	}
-	return rows
+// Filtering is shared across columns so that matches retain their ancestors.
+func newLaneList() list.Model {
+	l := list.New(nil, list.NewDefaultDelegate(), 1, 1)
+	l.SetShowTitle(false)
+	l.SetShowStatusBar(false)
+	l.SetShowPagination(false)
+	l.SetShowHelp(false)
+	l.SetFilteringEnabled(false)
+	l.DisableQuitKeybindings()
+	l.SetStatusBarItemName("bean", "beans")
+	l.Styles.NoItems = helpStyle.PaddingLeft(2)
+	l.Paginator.Type = paginator.Arabic
+	l.KeyMap.NextPage.SetKeys("pgdown", "ctrl+f")
+	l.KeyMap.PrevPage.SetKeys("pgup", "ctrl+b")
+	return l
 }
 
-func (m *listModel) view(width, height int) (string, string) {
-	header := fmt.Sprintf("%d %s", m.mode+1, modeNames[m.mode])
-	if m.showArchived {
-		header += " + archive"
-	}
-	if m.tagFilter != "" {
-		header += "  #" + m.tagFilter
-	}
-	if m.filter.Focused() {
-		header = m.filter.View()
-	} else if m.filter.Value() != "" {
-		header += "  /" + m.filter.Value()
-	}
-	if len(m.lanes) > 1 && width/len(m.lanes) < 23 {
-		header += fmt.Sprintf("  ‹ %d/%d ›", m.column+1, len(m.lanes))
-		return listTitleStyle.Render(ansi.Truncate(header, width, "…")), m.renderLane(m.column, width, height)
-	}
-	parts := make([]string, 0, len(m.lanes))
-	for i := range m.lanes {
-		w := width / len(m.lanes)
-		if i == len(m.lanes)-1 {
-			w = width - i*w
-		}
-		parts = append(parts, m.renderLane(i, w, height))
-	}
-	return listTitleStyle.Render(ansi.Truncate(header, width, "…")), lipgloss.JoinHorizontal(lipgloss.Top, parts...)
+// The default delegate handles selection, truncation and spacing. Only the
+// tree row needs Beans-specific formatting to retain its ancestor guides.
+type laneItem struct {
+	*ui.FlatItem
+	lane  *lane
+	owner *listModel
 }
 
-func (m *listModel) renderLane(i, width, height int) string {
-	l := &m.lanes[i]
-	active := i == m.column
-	color := ui.ColorMuted
+func (item laneItem) FilterValue() string { return item.Bean.Title }
+
+func (item laneItem) Title() string {
+	b := item.Bean
+	title := detailLine(b.Title)
+	if isArchived(b) {
+		title = "[archived] " + title
+	}
+	if item.owner.selectedBeans[b.ID] {
+		title = "✓ " + title
+	}
+	if item.owner.mode == boardMode {
+		return title
+	}
+
+	l := item.lane
+	colors := item.owner.config.GetBeanColors(b.Status, b.Type, b.Priority)
+	cols := l.cols
+	line := ui.RenderBeanRow(b.ID, b.Status, b.Type, title, ui.BeanRowConfig{
+		StatusColor: colors.StatusColor, TypeColor: colors.TypeColor, PriorityColor: colors.PriorityColor,
+		Priority: b.Priority, IsArchive: colors.IsArchive, IsMarked: item.owner.selectedBeans[b.ID],
+		TreePrefix: item.TreePrefix, Dimmed: !item.Matched, IDColWidth: l.idWidth,
+		UseFullNames: cols.UseFullTypeStatus, ImplicitStatus: item.ImplicitStatus,
+	})
+	if cols.ShowTags && len(b.Tags) > 0 {
+		line += "  " + ui.RenderTagsCompact(b.Tags, cols.MaxTags)
+	}
+	return line
+}
+
+func (item laneItem) Description() string {
+	if item.owner.mode != boardMode {
+		return ""
+	}
+	b := item.Bean
+	colors := item.owner.config.GetBeanColors(b.Status, b.Type, b.Priority)
+	desc := b.ID + " · " + ui.RenderTypeText(b.Type, colors.TypeColor)
+	if symbol := ui.RenderPrioritySymbol(b.Priority, colors.PriorityColor); symbol != "" {
+		desc = symbol + " " + desc
+	}
+	return desc
+}
+
+func laneDelegate(board, active bool, width, height int) list.DefaultDelegate {
+	d := list.NewDefaultDelegate()
+	d.ShowDescription = board
+	if !board || height < 9 {
+		d.SetSpacing(0)
+	}
+	d.Styles.NormalTitle = lipgloss.NewStyle().PaddingLeft(2)
+	d.Styles.NormalDesc = helpStyle.PaddingLeft(2)
+	d.Styles.SelectedTitle = d.Styles.NormalTitle
+	d.Styles.SelectedDesc = d.Styles.NormalDesc
 	if active {
-		color = ui.ColorPrimary
+		s := lipgloss.NewStyle().Border(lipgloss.ThickBorder(), false, false, false, true).
+			BorderForeground(accent).PaddingLeft(1).Width(width - 1).Background(selection)
+		d.Styles.SelectedTitle = s.Foreground(ink).Bold(true)
+		d.Styles.SelectedDesc = s.Foreground(accent)
 	}
-	inner := max(1, width-2)
-	border := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(color).Width(inner).Height(height - 2).MaxHeight(height)
-	status := laneStatuses[m.mode][i]
-	count := len(l.rows)
-	if m.mode == backlogMode {
-		count = l.roots
+	return d
+}
+
+func (m *listModel) singleLane(width int) bool {
+	return len(m.lanes) > 1 && (width+1)/len(m.lanes) < 24
+}
+
+func (m *listModel) resize(width, height int) {
+	n := len(m.lanes)
+	if m.singleLane(width) {
+		n = 1
 	}
-	label := map[string]string{"": "Beans", "todo": "Todo", "draft": "Draft", "in-progress": "In Progress", "completed": "Completed"}[status]
-	var content strings.Builder
-	content.WriteString(lipgloss.NewStyle().Foreground(color).Bold(active).Render(ansi.Truncate(fmt.Sprintf(" %s (%d)", label, count), inner, "…")))
-	if len(l.rows) == 0 {
-		content.WriteString("\n" + ui.Muted.Render(ansi.Truncate(" No beans", inner, "…")))
+	innerHeight := max(1, height-3) // borders and lane heading
+	if height >= 12 {
+		innerHeight--
 	}
-	page := m.pageSize(height)
-	start := max(0, min(l.cursor-page/2, len(l.rows)-page))
-	cols := ui.CalculateResponsiveColumns(inner, l.hasTags)
-	for j := start; j < min(len(l.rows), start+page); j++ {
-		row := l.rows[j]
-		b := row.Bean
-		colors := m.config.GetBeanColors(b.Status, b.Type, b.Priority)
-		selected := active && l.cursor == j
-		title := strings.ReplaceAll(b.Title, "\n", " ")
-		if isArchived(b) {
-			title = "[archived] " + title
+	for i := range m.lanes {
+		l := &m.lanes[i]
+		w := (width+1)/n - 3 // gutter and borders
+		if i == n-1 || n == 1 {
+			w += (width + 1) % n
 		}
-		content.WriteByte('\n')
-		if m.mode == boardMode {
-			cursor := " "
-			if selected {
-				cursor = "▌"
-				title = listTitleStyle.Render(title)
-			}
-			id := ui.ID.Render(b.ID)
-			if m.selectedBeans[b.ID] {
-				id = lipgloss.NewStyle().Foreground(ui.ColorWarning).Render("*" + b.ID)
-			}
-			content.WriteString(ansi.Truncate(cursor+title, inner, "…"))
-			content.WriteByte('\n')
-			content.WriteString(ansi.Truncate(" "+id+" "+ui.RenderTypeText(b.Type, colors.TypeColor)+" "+ui.RenderPrioritySymbol(b.Priority, colors.PriorityColor), inner, "…"))
+		w = max(3, w)
+		active := i == m.column
+		if l.control.Width() == w && l.control.Height() == innerHeight && active == l.active {
 			continue
 		}
-		titleWidth := 0
-		if cols.ShowTags {
-			titleWidth = max(1, inner-l.idWidth-24-cols.Tags-5)
-		}
-		line := ui.RenderBeanRow(b.ID, b.Status, b.Type, title, ui.BeanRowConfig{
-			StatusColor: colors.StatusColor, TypeColor: colors.TypeColor, PriorityColor: colors.PriorityColor, Priority: b.Priority, IsArchive: colors.IsArchive,
-			ShowCursor: true, IsSelected: selected, IsMarked: m.selectedBeans[b.ID], TreePrefix: row.TreePrefix, Dimmed: !row.Matched,
-			IDColWidth: l.idWidth, UseFullNames: cols.UseFullTypeStatus, ImplicitStatus: row.ImplicitStatus, MaxTitleWidth: titleWidth,
-			Tags: b.Tags, ShowTags: cols.ShowTags, TagsColWidth: cols.Tags, MaxTags: cols.MaxTags,
-		})
-		content.WriteString(ansi.Truncate(line, inner, "…"))
+		l.active = active
+		l.cols = ui.CalculateResponsiveColumns(w, l.hasTags)
+		l.control.SetDelegate(laneDelegate(m.mode == boardMode, active, w, innerHeight))
+		l.control.SetSize(w, innerHeight)
 	}
-	return border.Render(content.String())
+}
+
+func (m *listModel) header(width int) string {
+	if m.filter.Focused() {
+		return ansi.Truncate(m.filter.View(), width, "…")
+	}
+	var extra string
+	if m.singleLane(width) {
+		extra = fmt.Sprintf("  ‹ %d/%d ›", m.column+1, len(m.lanes))
+	}
+	if m.showArchived {
+		extra += "  + archive"
+	}
+	if m.tagFilter != "" {
+		extra += "  #" + m.tagFilter
+	}
+	if m.filter.Value() != "" {
+		extra += "  /" + m.filter.Value()
+	}
+	var tabs []string
+	for i, name := range modeNames {
+		active := planningMode(i) == m.mode
+		if !active && width-lipgloss.Width(extra) < 32 {
+			continue
+		}
+		style := helpStyle.Padding(0, 1)
+		if active {
+			style = detailTitleStyle
+		}
+		tabs = append(tabs, style.Render(fmt.Sprintf("%d %s", i+1, name)))
+	}
+	return ansi.Truncate(strings.Join(tabs, " ")+helpKeyStyle.Render(extra), width, "…")
+}
+
+var laneLabels = map[string]string{"": "Beans", "todo": "Todo", "draft": "Draft", "in-progress": "In Progress", "completed": "Completed"}
+
+func (m *listModel) view(width, height int, focused bool) (string, string) {
+	parts := make([]string, 0, len(m.lanes)*2-1)
+	for i := range m.lanes {
+		l := &m.lanes[i]
+		if !l.active && m.singleLane(width) {
+			continue
+		}
+		if len(parts) > 0 {
+			parts = append(parts, " ")
+		}
+		status := laneStatuses[m.mode][i]
+		count := len(l.rows)
+		if m.mode == backlogMode {
+			count = l.roots
+		}
+		w := l.control.Width()
+		label := fmt.Sprintf(" ● %s (%d)", laneLabels[status], count)
+		heading := statusStyles[status].Bold(true).Render(ansi.Truncate(label, w, "…"))
+		if p := &l.control.Paginator; p.TotalPages > 1 {
+			page := p.View() + " "
+			if gap := w - lipgloss.Width(heading) - len(page); gap > 0 {
+				heading += strings.Repeat(" ", gap) + helpStyle.Render(page)
+			}
+		}
+		if height >= 12 {
+			heading += "\n"
+		}
+		frame := panelFrame(focused && l.active).Width(w).Height(height - 2).MaxHeight(height)
+		parts = append(parts, frame.Render(heading+"\n"+l.control.View()))
+	}
+	return m.header(width), lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 }

@@ -45,9 +45,7 @@ func renderPickerModal(cfg pickerModalConfig) string {
 	subtitle := ui.Muted.Render(cfg.BeanID)
 
 	// Help footer
-	help := helpKeyStyle.Render("enter") + " " + helpStyle.Render("select") + "  " +
-		helpKeyStyle.Render("/") + " " + helpStyle.Render("filter") + "  " +
-		helpKeyStyle.Render("esc") + " " + helpStyle.Render("cancel")
+	help := shortHelp(modalWidth-2, pickerHints)
 
 	// Border style
 	border := lipgloss.NewStyle().

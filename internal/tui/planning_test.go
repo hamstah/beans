@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beancore"
 	"github.com/hmans/beans/pkg/beangraph/model"
@@ -130,7 +132,7 @@ func TestPlanningModesAndFilters(t *testing.T) {
 		t.Fatal(a.View())
 	}
 	pressKeys(a, "J")
-	if a.list.lanes[1].cursor != 1 || a.list.currentID() != "root" {
+	if a.list.lanes[1].control.Index() != 1 || a.list.currentID() != "root" {
 		t.Fatal(a.View())
 	}
 	pressKeys(a, "H")
@@ -151,6 +153,53 @@ func TestPlanningPanelsAlign(t *testing.T) {
 				t.Fatalf("misaligned panels at height %d:\n%s", height, a.View())
 			}
 		}
+	}
+}
+
+func TestPlanningPageSelection(t *testing.T) {
+	var beans []*bean.Bean
+	for i := range 25 {
+		beans = append(beans, &bean.Bean{ID: fmt.Sprintf("work-%02d", i), Title: fmt.Sprintf("Issue %02d", i)})
+	}
+	a := planningApp(t, beans...)
+	pressKeys(a, "3", "v")
+	a.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+	if id := a.list.currentID(); id == "work-00" || !strings.Contains(ansi.Strip(a.View()), id) {
+		t.Fatalf("page navigation didn't reveal selection %q:\n%s", id, a.View())
+	}
+	pressKeys(a, "G")
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 16}, {Width: 45, Height: 9}, {Width: 150, Height: 28}} {
+		a.Update(size)
+		if a.list.currentID() != "work-24" || !strings.Contains(ansi.Strip(a.View()), "Issue 24") {
+			t.Fatalf("lost last card on resize: %s", a.View())
+		}
+	}
+	pressKeys(a, "/", "work-01", "enter")
+	if a.list.currentID() != "work-01" || strings.Contains(ansi.Strip(a.View()), "Issue 24") {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "esc", "g", "g")
+	if a.list.currentID() != "work-00" {
+		t.Fatal(a.View())
+	}
+}
+
+func TestShortcutsReachableInSmallTerminal(t *testing.T) {
+	a := planningApp(t, &bean.Bean{ID: "one", Title: "Alpha"})
+	a.Update(tea.WindowSizeMsg{Width: 46, Height: 11})
+	pressKeys(a, "?")
+	if !strings.Contains(ansi.Strip(a.View()), "Keyboard shortcuts") {
+		t.Fatal(a.View())
+	}
+	for range 6 {
+		a.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+	}
+	if v := ansi.Strip(a.View()); !strings.Contains(v, "toggle archive") || lipgloss.Height(v) > 11 || lipgloss.Width(v) > 46 {
+		t.Fatal(v)
+	}
+	pressKeys(a, "esc")
+	if a.state != viewList || a.list.currentID() != "one" {
+		t.Fatal(a.View())
 	}
 }
 

@@ -1,78 +1,109 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/help"
+	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
 )
 
+var shortcuts = func() help.Model {
+	h := help.New()
+	h.Styles.ShortKey, h.Styles.FullKey = helpKeyStyle, helpKeyStyle
+	h.Styles.ShortDesc, h.Styles.FullDesc = helpStyle, lipgloss.NewStyle()
+	h.Styles.ShortSeparator = lipgloss.NewStyle().Foreground(rule)
+	h.ShortSeparator = " · "
+	return h
+}()
+
+func shortHelp(width int, keys []key.Binding) string {
+	h := shortcuts
+	h.Width = width
+	return ansi.Truncate(h.ShortHelpView(keys), width, "…")
+}
+
+func notice(width int, msg string) string {
+	style := ui.Success
+	if strings.HasPrefix(msg, "Error:") || strings.HasPrefix(msg, "Failed") {
+		style = ui.Danger
+	}
+	return style.Bold(true).Render(ansi.Truncate(detailLine(msg), width, "…"))
+}
+
+func (a *App) planningHelp() string {
+	if a.list.statusMessage != "" {
+		return notice(a.width, a.list.statusMessage)
+	}
+	switch {
+	case a.list.filter.Focused():
+		return shortHelp(a.width, filterHints)
+	case a.preview.focused:
+		return shortHelp(a.width, previewHints)
+	case len(a.list.selectedBeans) > 0:
+		count := listTitleStyle.Render(fmt.Sprintf("%d selected  ", len(a.list.selectedBeans)))
+		return count + shortHelp(a.width-lipgloss.Width(count), markedHints)
+	case a.list.mode != treeMode:
+		return shortHelp(a.width, boardHints)
+	default:
+		return shortHelp(a.width, treeHints)
+	}
+}
+
 type closeHelpMsg struct{}
 
-type helpOverlayModel struct{ width, height, offset int }
-
-var shortcuts = [][2]string{
-	{"1 2 3", "Tree · Backlog · Board"},
-	{"j/k ↑/↓", "Next / previous bean"},
-	{"h/l ←/→", "Switch columns"},
-	{"J/K", "Reorder down / up (unfiltered)"},
-	{"H/L", "Move to previous / next column"},
-	{"gg / G", "First / last bean"},
-	{"/", "Filter by title, ID, status, type or tag"},
-	{"g t", "Choose a tag"},
-	{"space", "Mark for batch actions"},
-	{"esc", "Clear marks, filter or go back"},
-	{"a", "Archive current or marked beans"},
-	{"ctrl+a", "Archive all matching completed beans"},
-	{"A", "Show / hide archived beans"},
-	{"c / E", "Create / edit form · ctrl+s saves"},
-	{"e", "Open external editor"},
-	{"s t P p", "Status · type · priority · parent"},
-	{"b / y", "Manage blocking / copy ID(s)"},
-	{"v  [ ]", "Toggle / shrink / grow preview"},
-	{"tab", "Focus preview · j/k scroll"},
-	{"enter", "Open details or follow selected link"},
-	{"tab", "In details: switch links / description"},
-	{"q", "Quit"},
-}
+type helpOverlayModel struct{ body viewport.Model }
 
 func newHelpOverlayModel(width, height int) helpOverlayModel {
-	return helpOverlayModel{width: width, height: height}
+	m := helpOverlayModel{body: viewport.New(1, 1)}
+	m.resize(width, height)
+	return m
 }
 
-func (m helpOverlayModel) Init() tea.Cmd { return nil }
+func (m *helpOverlayModel) resize(width, height int) {
+	m.body.Width = max(1, min(79, width-6))
+	groups := [][]key.Binding{
+		{viewsKey, moveKey, columnKey, pageKey, endsKey, openKey, filterKey, tagKey, clearKey, previewKey, focusKey, resizeKey, scrollKey, linksKey, followKey, quitKey},
+		{createKey, editKey, saveKey, editorKey, markKey, shiftKey, reorderKey, statusKey, typeKey, priorityKey, parentKey, blockingKey, copyKey, archiveKey, archiveAllKey, archivesKey},
+	}
+	var content string
+	if m.body.Width >= 74 {
+		content = shortcuts.FullHelpView(groups)
+	} else {
+		content = shortcuts.FullHelpView(groups[:1]) + "\n\n" + shortcuts.FullHelpView(groups[1:])
+	}
+	content = ansi.Wrap(content, m.body.Width, "")
+	m.body.Height = max(1, min(height-5, lipgloss.Height(content)))
+	m.body.SetContent(content)
+	m.body.SetYOffset(m.body.YOffset)
+}
 
 func (m helpOverlayModel) Update(msg tea.Msg) (helpOverlayModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
+		m.resize(msg.Width, msg.Height)
+		return m, nil
 	case tea.KeyMsg:
-		switch msg.String() {
-		case "?", "esc":
+		if key.Matches(msg, helpKey, cancelKey) {
 			return m, func() tea.Msg { return closeHelpMsg{} }
-		case "down", "j":
-			m.offset++
-		case "up", "k":
-			m.offset--
-		case "pgdown":
-			m.offset += m.height - 4
-		case "pgup":
-			m.offset -= m.height - 4
 		}
 	}
-	m.offset = max(0, min(m.offset, len(shortcuts)-max(1, m.height-4)))
-	return m, nil
+	var cmd tea.Cmd
+	m.body, cmd = m.body.Update(msg)
+	return m, cmd
 }
 
 func (m helpOverlayModel) ModalView(bg string, width, height int) string {
-	inner := min(width-4, 56)
-	lines := []string{listTitleStyle.Render("Keyboard shortcuts")}
-	for _, s := range shortcuts[m.offset:min(len(shortcuts), m.offset+height-4)] {
-		lines = append(lines, ansi.Truncate(helpKeyStyle.Width(11).Render(s[0])+s[1], inner, "…"))
+	hints := closeHints
+	if m.body.TotalLineCount() <= m.body.Height {
+		hints = hints[:1]
 	}
-	lines = append(lines, helpStyle.Render("j/k scroll · ?/esc close"))
-	modal := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.ColorPrimary).Width(inner+2).Padding(0, 1).Render(strings.Join(lines, "\n"))
+	content := detailTitleStyle.Render("Keyboard shortcuts") + "\n\n" + m.body.View() + "\n" + shortHelp(m.body.Width, hints)
+	modal := panelFrame(true).Padding(0, 2).Width(m.body.Width + 4).Render(content)
 	return overlayModal(bg, modal, width, height)
 }

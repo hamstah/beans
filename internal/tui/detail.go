@@ -202,13 +202,8 @@ func (m detailModel) createLinkList() list.Model {
 	l.SetShowPagination(false)
 	l.SetFilteringEnabled(true)
 
-	// Style the title bar similar to the detail header title (badge style) but with different color
-	l.Styles.Title = lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("#fff")).
-		Background(ui.ColorBlue).
-		Padding(0, 1)
-	l.Styles.TitleBar = lipgloss.NewStyle().Padding(0, 0, 0, 1) // Left padding to align with header title
+	l.Styles.Title = listTitleStyle
+	l.Styles.TitleBar = lipgloss.NewStyle().PaddingLeft(1)
 	l.Styles.FilterPrompt = lipgloss.NewStyle().Foreground(ui.ColorPrimary)
 	l.Styles.FilterCursor = lipgloss.NewStyle().Foreground(ui.ColorPrimary)
 	l.Styles.NoItems = lipgloss.NewStyle()
@@ -403,12 +398,7 @@ func (m detailModel) View() string {
 		if !m.framed {
 			return lipgloss.NewStyle().MaxWidth(m.width).Render(content)
 		}
-		color := ui.ColorMuted
-		if active {
-			color = ui.ColorPrimary
-		}
-		return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(color).
-			Width(m.width - 2).MaxWidth(m.width).Render(content)
+		return panelFrame(active).Width(m.width - 2).MaxWidth(m.width).Render(content)
 	}
 
 	var sections []string
@@ -438,73 +428,29 @@ func (m detailModel) View() string {
 }
 
 func (m detailModel) renderFooter() string {
-	var footer strings.Builder
-	remaining := m.width
-	add := func(text string) {
-		w := lipgloss.Width(text)
-		if w > remaining {
-			return
-		}
-		if footer.Len() > 0 {
-			footer.WriteString("  ")
-		}
-		footer.WriteString(text)
-		remaining -= w + 2
-	}
-	hint := func(key, label string) {
-		if len(key)+1+len(label) <= remaining {
-			add(helpKeyStyle.Render(key) + " " + helpStyle.Render(label))
-		}
-	}
-
 	if m.statusMessage != "" {
-		style := ui.Success
-		if strings.HasPrefix(m.statusMessage, "Error:") || strings.HasPrefix(m.statusMessage, "Failed") {
-			style = ui.Danger
+		return notice(m.width, m.statusMessage)
+	}
+	if m.linksActive {
+		if m.linkList.SettingFilter() {
+			return shortHelp(m.width, filterHints)
 		}
-		add(style.Bold(true).Render(ansi.Truncate(detailLine(m.statusMessage), remaining, "…")))
+		return shortHelp(m.width, linkHints)
 	}
-	if m.linksActive && m.linkList.FilterState() == list.Filtering {
-		hint("esc", "cancel")
-		hint("enter", "apply")
-		return footer.String()
-	}
-	hint("esc", "back")
+	keys := bodyHints
 	if len(m.links) > 0 {
-		hint("tab", "switch")
-		if m.linksActive {
-			hint("enter", "go to")
-			hint("/", "filter")
-		}
+		keys = linkedBodyHints
 	}
-	hint("E", "form")
-	hint("a", "archive")
-	hint("?", "help")
-	hint("e", "editor")
-	if !m.linksActive {
-		add(helpStyle.Render(fmt.Sprintf("%d%%", int(m.viewport.ScrollPercent()*100))))
+	if m.width < 20 {
+		return shortHelp(m.width, keys)
 	}
-	hint("j/k", "scroll")
-	hint("b", "blocking")
-	hint("p", "parent")
-	hint("P", "priority")
-	hint("s", "status")
-	hint("t", "type")
-	hint("y", "copy id")
-	hint("q", "quit")
-	return footer.String()
+	percent := fmt.Sprintf("%3d%%", int(m.viewport.ScrollPercent()*100))
+	return shortHelp(m.width-6, keys) + "  " + helpStyle.Render(percent)
 }
 
 func (m detailModel) renderHeader(width int) string {
 	b := m.bean
-	colors := m.config.GetBeanColors(b.Status, b.Type, b.Priority)
-	badges := []string{ui.ID.Render(b.ID), ui.RenderStatusWithColor(b.Status, colors.StatusColor, colors.IsArchive)}
-	if b.Type != "" {
-		badges = append(badges, ui.RenderTypeWithColor(b.Type, colors.TypeColor))
-	}
-	if b.Priority != "" {
-		badges = append(badges, ui.RenderPriorityWithColor(b.Priority, colors.PriorityColor))
-	}
+	badges := []string{listTitleStyle.Render(b.ID), beanMetadata(b)}
 	if len(b.Tags) > 0 {
 		badges = append(badges, ui.RenderTags(b.Tags))
 	}

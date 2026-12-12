@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beancore"
@@ -120,7 +120,7 @@ func (a *App) refresh(id string) {
 		}
 	}
 	a.report(a.list.reload(id))
-	a.syncPreview()
+	a.syncLayout()
 }
 
 func (a *App) typing() bool {
@@ -152,19 +152,20 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
-		a.list.filter.Width = max(1, a.width-a.previewWidth()-4)
-		a.syncPreview()
+		a.syncLayout()
 		if a.state != viewDetail && a.previousState == viewDetail && a.detail.bean != nil {
 			a.detail, _ = a.detail.Update(msg)
 		}
 	case tea.KeyMsg:
 		a.notify("")
+		quit := key.Matches(msg, quitKey)
+		showHelp := key.Matches(msg, helpKey)
 		key := msg.String()
 		if key == "ctrl+c" {
 			return a, tea.Quit
 		}
 		if a.width < 32 || a.height < 7 {
-			if key == "q" && !a.typing() {
+			if quit && !a.typing() {
 				return a, tea.Quit
 			}
 			return a, nil
@@ -180,19 +181,19 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if !a.typing() {
-			if key == "q" {
+			if quit {
 				return a, tea.Quit
 			}
 			if a.state == viewList || a.state == viewDetail {
-				if key == "?" {
+				if showHelp {
 					a.pendingKey = ""
 					a.previousState, a.state = a.state, viewHelpOverlay
 					a.helpOverlay = newHelpOverlayModel(a.width, a.height)
-					return a, a.helpOverlay.Init()
+					return a, nil
 				}
 				if a.state == viewList {
 					cmd = a.planningKey(msg)
-					a.syncPreview()
+					a.syncLayout()
 					return a, cmd
 				}
 				switch key {
@@ -220,7 +221,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.state = viewList
 		a.list.tagFilter = msg.tag
 		a.list.rebuild(a.list.currentID())
-		a.syncPreview()
+		a.syncLayout()
 		return a, nil
 	case openParentPickerMsg:
 		for _, t := range msg.beanTypes {
@@ -314,7 +315,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case viewList:
 		if a.list.filter.Focused() {
 			cmd = a.list.updateFilter(msg)
-			a.syncPreview()
+			a.syncLayout()
 		}
 	case viewDetail:
 		a.detail, cmd = a.detail.Update(msg)
@@ -360,28 +361,11 @@ func (a *App) panelHeight() int { return a.height - 2 }
 
 func (a *App) planningView() string {
 	w := a.previewWidth()
-	header, content := a.list.view(a.width-w, a.panelHeight())
+	header, content := a.list.view(a.planningWidth(), a.panelHeight(), !a.preview.focused)
 	if w > 0 {
-		content = lipgloss.JoinHorizontal(lipgloss.Top, content, a.preview.View())
+		content = lipgloss.JoinHorizontal(lipgloss.Top, content, " ", a.preview.View())
 	}
-	help := "1–3 views  / filter  c create  E edit  e editor  a archive  ? help  q quit"
-	if len(a.list.selectedBeans) > 0 {
-		help = fmt.Sprintf("%d selected  s status  t type  P priority  p parent  a archive  esc clear", len(a.list.selectedBeans))
-	} else if a.preview.focused {
-		help = "j/k scroll  [/] resize  enter details  tab return  ? help"
-	} else if a.list.filter.Focused() {
-		help = "enter apply  esc cancel"
-	} else if a.list.mode != treeMode {
-		help = "h/l column  j/k navigate  H/L move  J/K reorder  / filter  ? help  q quit"
-	}
-	footer := helpStyle.Render(help)
-	if s := a.list.statusMessage; s != "" {
-		footer = ui.Success.Render(s)
-		if strings.HasPrefix(s, "Error:") {
-			footer = lipgloss.NewStyle().Foreground(ui.ColorWarning).Render(s)
-		}
-	}
-	return header + "\n" + content + "\n" + ansi.Truncate(footer, a.width, "…")
+	return header + "\n" + content + "\n" + a.planningHelp()
 }
 
 func (a *App) View() string {

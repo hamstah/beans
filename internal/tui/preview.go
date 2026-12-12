@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/bubbles/viewport"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
@@ -24,11 +23,7 @@ func newPreviewModel(b *bean.Bean, width, height int) previewModel {
 		m.viewport.SetContent(ui.Muted.Render("No bean selected"))
 		return m
 	}
-	meta := b.Status + " · " + b.Type
-	if b.Priority != "" {
-		meta += " · " + b.Priority
-	}
-	lines := []string{listTitleStyle.Render(b.ID), lipgloss.NewStyle().Bold(true).Render(b.Title), ui.Muted.Render(meta)}
+	lines := []string{listTitleStyle.Render(b.ID), ansi.Wrap(ui.Bold.Render(detailLine(b.Title)), vp.Width, ""), beanMetadata(b)}
 	if len(b.Tags) > 0 {
 		lines = append(lines, ui.RenderTags(b.Tags))
 	}
@@ -38,11 +33,7 @@ func newPreviewModel(b *bean.Bean, width, height int) previewModel {
 }
 
 func (m previewModel) View() string {
-	color := ui.ColorMuted
-	if m.focused {
-		color = ui.ColorPrimary
-	}
-	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(color).Padding(0, 1).Render(m.viewport.View())
+	return panelFrame(m.focused).Padding(0, 1).Render(m.viewport.View())
 }
 
 func (a *App) previewWidth() int {
@@ -65,7 +56,17 @@ func (a *App) previewWidth() int {
 	return min(max(32, width), a.width-leftMin)
 }
 
-func (a *App) syncPreview() {
+func (a *App) planningWidth() int {
+	if w := a.previewWidth(); w > 0 {
+		return a.width - w - 1
+	}
+	return a.width
+}
+
+func (a *App) syncLayout() {
+	width := a.planningWidth()
+	a.list.resize(width, a.panelHeight())
+	a.list.filter.Width = max(1, width-4)
 	w := a.previewWidth()
 	if w == 0 || a.height < 7 {
 		a.preview = previewModel{}
