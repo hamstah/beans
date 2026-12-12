@@ -10,25 +10,25 @@ import (
 
 // TreeNode represents a node in the bean tree hierarchy.
 type TreeNode struct {
-	Bean            *bean.Bean
-	Children        []*TreeNode
-	Matched         bool   // true if this bean matched the filter (vs. shown for context)
+	Bean           *bean.Bean
+	Children       []*TreeNode
+	Matched        bool   // true if this bean matched the filter (vs. shown for context)
 	ImplicitStatus string // implicit terminal status from an ancestor, if any
 }
 
 // TreeNodeJSON is the JSON-serializable version of TreeNode.
 type TreeNodeJSON struct {
-	ID        string          `json:"id"`
-	Slug      string          `json:"slug,omitempty"`
-	Path      string          `json:"path"`
-	Title     string          `json:"title"`
-	Status    string          `json:"status"`
-	Type      string          `json:"type,omitempty"`
-	Priority  string          `json:"priority,omitempty"`
-	Tags      []string        `json:"tags,omitempty"`
-	Body      string          `json:"body,omitempty"`
-	Matched   bool            `json:"matched"`
-	Children  []*TreeNodeJSON `json:"children,omitempty"`
+	ID       string          `json:"id"`
+	Slug     string          `json:"slug,omitempty"`
+	Path     string          `json:"path"`
+	Title    string          `json:"title"`
+	Status   string          `json:"status"`
+	Type     string          `json:"type,omitempty"`
+	Priority string          `json:"priority,omitempty"`
+	Tags     []string        `json:"tags,omitempty"`
+	Body     string          `json:"body,omitempty"`
+	Matched  bool            `json:"matched"`
+	Children []*TreeNodeJSON `json:"children,omitempty"`
 }
 
 // ToJSON converts a TreeNode to its JSON-serializable form.
@@ -141,9 +141,9 @@ func buildNodes(beans []*bean.Bean, children map[string][]*bean.Bean, matchedSet
 	nodes := make([]*TreeNode, len(beans))
 	for i, b := range beans {
 		nodes[i] = &TreeNode{
-			Bean:            b,
-			Matched:         matchedSet[b.ID],
-			Children:        buildNodes(children[b.ID], children, matchedSet, implicitStatuses),
+			Bean:           b,
+			Matched:        matchedSet[b.ID],
+			Children:       buildNodes(children[b.ID], children, matchedSet, implicitStatuses),
 			ImplicitStatus: implicitStatuses[b.ID],
 		}
 	}
@@ -285,99 +285,23 @@ func renderNode(sb *strings.Builder, node *TreeNode, depth int, isLast bool, anc
 
 	// Use shared RenderBeanRow function with responsive columns
 	row := RenderBeanRow(b.ID, b.Status, b.Type, b.Title, BeanRowConfig{
-		StatusColor:     colors.StatusColor,
-		TypeColor:       colors.TypeColor,
-		PriorityColor:   colors.PriorityColor,
-		Priority:        b.Priority,
-		IsArchive:       colors.IsArchive,
-		MaxTitleWidth:   renderCfg.titleWidth,
-		ShowCursor:      false,
-		Tags:            b.Tags,
-		ShowTags:        renderCfg.cols.ShowTags,
-		TagsColWidth:    renderCfg.cols.Tags,
-		MaxTags:         renderCfg.cols.MaxTags,
-		TreePrefix:      prefix,
-		Dimmed:          !node.Matched,
-		IDColWidth:      renderCfg.treeColWidth,
+		StatusColor:    colors.StatusColor,
+		TypeColor:      colors.TypeColor,
+		PriorityColor:  colors.PriorityColor,
+		Priority:       b.Priority,
+		IsArchive:      colors.IsArchive,
+		MaxTitleWidth:  renderCfg.titleWidth,
+		ShowCursor:     false,
+		Tags:           b.Tags,
+		ShowTags:       renderCfg.cols.ShowTags,
+		TagsColWidth:   renderCfg.cols.Tags,
+		MaxTags:        renderCfg.cols.MaxTags,
+		TreePrefix:     prefix,
+		Dimmed:         !node.Matched,
+		IDColWidth:     renderCfg.treeColWidth,
 		ImplicitStatus: node.ImplicitStatus,
 	})
 
 	sb.WriteString(row)
 	sb.WriteString("\n")
-}
-
-// FlatItem represents a flattened tree node with rendering context.
-// Used by TUI to render tree structure in a flat list.
-type FlatItem struct {
-	Bean            *bean.Bean
-	Depth           int    // 0 = root, 1+ = nested
-	IsLast          bool   // last child at this level
-	Matched         bool   // true if bean matched filter (vs. shown for context)
-	TreePrefix      string // pre-computed tree prefix (e.g., "  └─")
-	ImplicitStatus string // implicit terminal status from an ancestor, if any
-}
-
-// FlattenTree converts a tree into a flat slice with tree context preserved.
-// Each item includes the pre-computed tree prefix for rendering.
-func FlattenTree(nodes []*TreeNode) []FlatItem {
-	var items []FlatItem
-	flattenNodes(nodes, 0, nil, &items)
-	return items
-}
-
-// flattenNodes recursively flattens tree nodes.
-// ancestry tracks whether each parent level was a last child (true = last, no continuation line needed)
-func flattenNodes(nodes []*TreeNode, depth int, ancestry []bool, items *[]FlatItem) {
-	for i, node := range nodes {
-		isLast := i == len(nodes)-1
-
-		// Compute tree prefix
-		var prefix string
-		if depth > 0 {
-			// Build prefix from ancestry - each level adds either │ or space
-			for _, wasLast := range ancestry {
-				if wasLast {
-					prefix += treeSpace // parent was last child, no continuation line
-				} else {
-					prefix += treePipe // parent has more siblings, show continuation line
-				}
-			}
-			// Add connector for this node
-			if isLast {
-				prefix += treeLastBranch
-			} else {
-				prefix += treeBranch
-			}
-		}
-
-		*items = append(*items, FlatItem{
-			Bean:            node.Bean,
-			Depth:           depth,
-			IsLast:          isLast,
-			Matched:         node.Matched,
-			TreePrefix:      prefix,
-			ImplicitStatus: node.ImplicitStatus,
-		})
-
-		// Recurse into children, passing updated ancestry
-		// Only add to ancestry when depth > 0 (roots have no connectors to continue)
-		if len(node.Children) > 0 {
-			var newAncestry []bool
-			if depth > 0 {
-				newAncestry = append(ancestry, isLast)
-			}
-			flattenNodes(node.Children, depth+1, newAncestry, items)
-		}
-	}
-}
-
-// MaxTreeDepth returns the maximum depth of the flattened tree.
-func MaxTreeDepth(items []FlatItem) int {
-	maxDepth := 0
-	for _, item := range items {
-		if item.Depth > maxDepth {
-			maxDepth = item.Depth
-		}
-	}
-	return maxDepth
 }

@@ -13,6 +13,8 @@ var (
 	viewsKey      = binding("1/2/3", "tree / backlog / board", "1", "2", "3")
 	moveKey       = binding("j/k", "navigate", "j", "k", "down", "up")
 	columnKey     = binding("h/l", "column", "h", "l", "left", "right")
+	branchKey     = binding("h/l", "collapse / expand", "h", "l", "left", "right")
+	foldKey       = binding("z", "toggle branch")
 	pageKey       = binding("pgup/dn", "page", "pgup", "pgdown", "ctrl+f", "ctrl+b")
 	endsKey       = binding("gg/G", "first / last", "g", "G", "home", "end")
 	shiftKey      = binding("H/L", "move column", "H", "L")
@@ -47,7 +49,8 @@ var (
 	helpKey       = binding("?", "help")
 	quitKey       = binding("q", "quit")
 
-	treeHints       = []key.Binding{openKey, filterKey, helpKey, createKey, editKey, editorKey, markKey, archiveKey, previewKey, quitKey}
+	treeHints       = []key.Binding{branchKey, openKey, filterKey, helpKey, createKey, editKey, editorKey, markKey, archiveKey, previewKey, quitKey}
+	backlogHints    = []key.Binding{columnKey, foldKey, helpKey, shiftKey, reorderKey, filterKey, openKey, createKey, editKey, quitKey}
 	boardHints      = []key.Binding{columnKey, moveKey, helpKey, shiftKey, reorderKey, filterKey, openKey, createKey, editKey, quitKey}
 	markedHints     = []key.Binding{clearKey, statusKey, typeKey, priorityKey, parentKey, archiveKey, copyKey, helpKey}
 	previewHints    = []key.Binding{scrollKey, backKey, resizeKey, openKey, helpKey}

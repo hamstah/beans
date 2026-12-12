@@ -141,6 +141,88 @@ func TestPlanningModesAndFilters(t *testing.T) {
 	}
 }
 
+func TestTreeBranchNavigation(t *testing.T) {
+	a := planningApp(t,
+		&bean.Bean{ID: "root", Title: "Roadmap", Type: "epic"},
+		&bean.Bean{ID: "feature", Title: "Search", Type: "feature", Parent: "root"},
+		&bean.Bean{ID: "leaf", Title: "Find names", Parent: "feature"},
+	)
+	pressKeys(a, "l", "l")
+	if a.list.currentID() != "leaf" || !strings.Contains(ansi.Strip(a.View()), "╰──") {
+		t.Fatal(a.View())
+	}
+	a.Update(tea.KeyMsg{Type: tea.KeyLeft})
+	if a.list.currentID() != "feature" {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "h", "h", "h")
+	if a.list.currentID() != "root" || strings.Contains(a.View(), "Find names") || strings.Contains(a.View(), "Search") {
+		t.Fatal(a.View())
+	}
+	a.Update(tea.KeyMsg{Type: tea.KeyRight})
+	if a.list.currentID() != "root" || !strings.Contains(a.View(), "Search") || strings.Contains(a.View(), "Find names") {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "l", "/", "Find names", "enter", "l")
+	if a.list.currentID() != "leaf" || !strings.Contains(a.View(), "Find names") {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "esc")
+	if a.list.currentID() != "feature" || strings.Contains(a.View(), "Find names") {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "z", "l", "enter")
+	if a.state != viewDetail || a.detail.bean.ID != "leaf" {
+		t.Fatal(a.View())
+	}
+}
+
+func TestBacklogFoldsAndMarks(t *testing.T) {
+	a := planningApp(t,
+		&bean.Bean{ID: "root", Title: "Roadmap", Type: "epic"},
+		&bean.Bean{ID: "child", Title: "Nested task", Parent: "root"},
+		&bean.Bean{ID: "draft", Title: "Idea", Status: "draft"},
+	)
+	pressKeys(a, "2", "j", " ", "g", "g", "z", "l")
+	if a.list.currentID() != "draft" || strings.Contains(a.View(), "Nested task") || len(a.list.selectedBeans) != 0 {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "1")
+	if !strings.Contains(a.View(), "Nested task") {
+		t.Fatal("backlog fold leaked into tree")
+	}
+	pressKeys(a, "2", "h")
+	a.Update(beansChangedMsg{})
+	if a.list.currentID() != "root" || strings.Contains(a.View(), "Nested task") {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "z", "j")
+	if a.list.currentID() != "child" {
+		t.Fatal(a.View())
+	}
+}
+
+func TestTreePageKeepsAncestorGuides(t *testing.T) {
+	beans := []*bean.Bean{{ID: "root", Title: "Main", Type: "epic"}}
+	for i := range 15 {
+		beans = append(beans, &bean.Bean{ID: fmt.Sprintf("leaf-%02d", i), Title: fmt.Sprintf("Child %02d", i), Parent: "root"})
+	}
+	a := planningApp(t, beans...)
+	a.Update(tea.WindowSizeMsg{Width: 65, Height: 10})
+	pressKeys(a, "G")
+	for _, size := range []tea.WindowSizeMsg{{Width: 55, Height: 11}, {Width: 92, Height: 9}} {
+		a.Update(size)
+		v := ansi.Strip(a.View())
+		if !strings.Contains(v, "╰──   leaf-14") || !strings.Contains(v, "Child 14") || lipgloss.Width(v) > size.Width || lipgloss.Height(v) != size.Height {
+			t.Fatal(v)
+		}
+	}
+	pressKeys(a, "h", "z")
+	if a.list.currentID() != "root" || strings.Contains(a.View(), "Child") {
+		t.Fatal(a.View())
+	}
+}
+
 func TestSelectionSpansColoredFields(t *testing.T) {
 	// Supply colored fields even when the test runner has no terminal.
 	for _, tc := range []struct {
@@ -151,9 +233,9 @@ func TestSelectionSpansColoredFields(t *testing.T) {
 		{"board", "\x1b[33m!\x1b[0m child · \x1b[34mtask\x1b[0m", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			styles := laneDelegate(tc.board, true, 48, 12).Styles
-			selected, normal := styles.SelectedTitle, styles.NormalTitle
+			selected, normal := selectedRowStyle(48), lipgloss.NewStyle()
 			if tc.board {
+				styles := laneDelegate(true, true, 48, 12).Styles
 				selected, normal = styles.SelectedDesc, styles.NormalDesc
 			}
 			if row := selected.Render(tc.line); !strings.Contains(row, ansi.Strip(tc.line)) {

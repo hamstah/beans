@@ -33,13 +33,15 @@ var modeNames = [modeCount]string{"Tree", "Backlog", "Board"}
 var laneStatuses = [modeCount][]string{{""}, {"todo", "draft"}, {"todo", "in-progress", "completed"}}
 
 type lane struct {
-	rows    []ui.FlatItem
-	control list.Model
-	roots   int
-	idWidth int
-	hasTags bool
-	active  bool
-	cols    ui.ResponsiveColumns
+	rows      []laneRow
+	control   list.Model
+	roots     []*ui.TreeNode
+	page      []string
+	pageStart int
+	idWidth   int
+	hasTags   bool
+	active    bool
+	cols      ui.ResponsiveColumns
 }
 
 type listModel struct {
@@ -50,6 +52,7 @@ type listModel struct {
 	lanes         []lane
 	column        int
 	selectedBeans map[string]bool
+	collapsed     [modeCount]map[string]bool
 	showArchived  bool
 	tagFilter     string
 	filter        textinput.Model
@@ -138,7 +141,7 @@ func (m *listModel) rebuild(id string) {
 		match := (m.tagFilter == "" || b.HasTag(m.tagFilter)) && matchesText(b, query)
 		if m.mode == boardMode {
 			if i := slices.Index(statuses, b.Status); i >= 0 && match {
-				m.lanes[i].rows = append(m.lanes[i].rows, ui.FlatItem{Bean: b, Matched: true})
+				m.lanes[i].rows = append(m.lanes[i].rows, laneRow{TreeNode: &ui.TreeNode{Bean: b, Matched: true}})
 			}
 			continue
 		}
@@ -164,34 +167,45 @@ func (m *listModel) rebuild(id string) {
 					}
 				}
 			}
-			m.lanes[i].roots = len(group)
-			m.lanes[i].rows = ui.FlattenTree(group)
+			m.lanes[i].roots = group
 		}
 	}
+	m.indexLanes(id)
+}
+
+// Keep Bubbles' cursor and pagination for all modes. Only the board uses
+// the list's renderer; hierarchical lanes are drawn by Lip Gloss trees.
+func (m *listModel) indexLanes(id string) {
 	var marked map[string]bool
 	if len(m.selectedBeans) > 0 {
 		marked = make(map[string]bool)
 	}
 	for i := range m.lanes {
 		l := &m.lanes[i]
-		l.idWidth, l.hasTags = 0, false
-		cursor := min(l.control.Index(), max(0, len(l.rows)-1))
+		cursor := -1
+		if m.mode != boardMode {
+			cursor = m.indexTree(l, id)
+		}
 		items := make([]list.Item, len(l.rows))
 		for j := range l.rows {
 			row := &l.rows[j]
 			b := row.Bean
-			if b.ID == id {
-				m.column, cursor = i, j
+			if m.mode == boardMode {
+				items[j] = boardItem{row, m}
+				if b.ID == id {
+					cursor = j
+				}
+			} else {
+				items[j] = row
 			}
-			items[j] = laneItem{row, l, m}
 			if m.selectedBeans[b.ID] {
 				marked[b.ID] = true
 			}
-			if b.Parent != "" && m.mode != boardMode {
-				row.ImplicitStatus, _ = m.resolver.Core.ImplicitStatus(b.ID)
-			}
-			l.idWidth = max(l.idWidth, len(b.ID)+row.Depth*3+1)
-			l.hasTags = l.hasTags || len(b.Tags) > 0
+		}
+		if cursor >= 0 {
+			m.column = i
+		} else {
+			cursor = min(l.control.Index(), max(0, len(l.rows)-1))
 		}
 		l.control.SetItems(items)
 		l.control.Select(cursor)
@@ -245,11 +259,15 @@ func (m *listModel) targets() []*bean.Bean {
 
 func (m *listModel) navigate(msg tea.KeyMsg) tea.Cmd {
 	l := &m.lanes[m.column]
-	switch msg.String() {
-	case "left", "h":
-		m.column = max(0, m.column-1)
-	case "right", "l":
-		m.column = min(len(m.lanes)-1, m.column+1)
+	switch key := msg.String(); key {
+	case "left", "h", "right", "l", "z":
+		if m.mode == treeMode || (m.mode == backlogMode && key == "z") {
+			m.branchKey(key)
+		} else if key == "left" || key == "h" {
+			m.column = max(0, m.column-1)
+		} else if key == "right" || key == "l" {
+			m.column = min(len(m.lanes)-1, m.column+1)
+		}
 	case " ":
 		if b := m.current(); b != nil {
 			if m.selectedBeans[b.ID] {
@@ -257,11 +275,15 @@ func (m *listModel) navigate(msg tea.KeyMsg) tea.Cmd {
 			} else {
 				m.selectedBeans[b.ID] = true
 			}
+			l.page = nil
 			l.control.CursorDown()
 		}
 	case "esc", "backspace":
 		if len(m.selectedBeans) > 0 {
 			clear(m.selectedBeans)
+			for i := range m.lanes {
+				m.lanes[i].page = nil
+			}
 		} else if m.filtered() {
 			m.filter.Reset()
 			m.tagFilter = ""
@@ -292,48 +314,25 @@ func newLaneList() list.Model {
 	return l
 }
 
-// The default delegate handles selection, truncation and spacing. Only the
-// tree row needs Beans-specific formatting to retain its ancestor guides.
-type laneItem struct {
-	*ui.FlatItem
-	lane  *lane
+type boardItem struct {
+	*laneRow
 	owner *listModel
 }
 
-func (item laneItem) FilterValue() string { return item.Bean.Title }
+func (item boardItem) Title() string { return item.owner.beanTitle(item.Bean) }
 
-func (item laneItem) Title() string {
-	b := item.Bean
+func (m *listModel) beanTitle(b *bean.Bean) string {
 	title := detailLine(b.Title)
 	if isArchived(b) {
 		title = "[archived] " + title
 	}
-	if item.owner.selectedBeans[b.ID] {
+	if m.selectedBeans[b.ID] {
 		title = "✓ " + title
 	}
-	if item.owner.mode == boardMode {
-		return title
-	}
-
-	l := item.lane
-	colors := item.owner.config.GetBeanColors(b.Status, b.Type, b.Priority)
-	cols := l.cols
-	line := ui.RenderBeanRow(b.ID, b.Status, b.Type, title, ui.BeanRowConfig{
-		StatusColor: colors.StatusColor, TypeColor: colors.TypeColor, PriorityColor: colors.PriorityColor,
-		Priority: b.Priority, IsArchive: colors.IsArchive, IsMarked: item.owner.selectedBeans[b.ID],
-		TreePrefix: item.TreePrefix, Dimmed: !item.Matched, IDColWidth: l.idWidth,
-		UseFullNames: cols.UseFullTypeStatus, ImplicitStatus: item.ImplicitStatus,
-	})
-	if cols.ShowTags && len(b.Tags) > 0 {
-		line += "  " + ui.RenderTagsCompact(b.Tags, cols.MaxTags)
-	}
-	return line
+	return title
 }
 
-func (item laneItem) Description() string {
-	if item.owner.mode != boardMode {
-		return ""
-	}
+func (item boardItem) Description() string {
 	b := item.Bean
 	colors := item.owner.config.GetBeanColors(b.Status, b.Type, b.Priority)
 	desc := b.ID + " · " + ui.RenderTypeText(b.Type, colors.TypeColor)
@@ -341,6 +340,13 @@ func (item laneItem) Description() string {
 		desc = symbol + " " + desc
 	}
 	return desc
+}
+
+func selectedRowStyle(width int) lipgloss.Style {
+	// Nested field colors end with an ANSI reset that also clears the row background.
+	return lipgloss.NewStyle().Transform(ansi.Strip).
+		Border(lipgloss.ThickBorder(), false, false, false, true).
+		BorderForeground(accent).PaddingLeft(1).Width(width - 1).Background(selection)
 }
 
 func laneDelegate(board, active bool, width, height int) list.DefaultDelegate {
@@ -353,11 +359,8 @@ func laneDelegate(board, active bool, width, height int) list.DefaultDelegate {
 	d.Styles.NormalDesc = helpStyle.PaddingLeft(2)
 	d.Styles.SelectedTitle = d.Styles.NormalTitle
 	d.Styles.SelectedDesc = d.Styles.NormalDesc
-	if active {
-		// Nested field colors end with an ANSI reset that also clears the row background.
-		s := lipgloss.NewStyle().Transform(ansi.Strip).
-			Border(lipgloss.ThickBorder(), false, false, false, true).
-			BorderForeground(accent).PaddingLeft(1).Width(width - 1).Background(selection)
+	if active && board {
+		s := selectedRowStyle(width)
 		d.Styles.SelectedTitle = s.Foreground(ink).Bold(true)
 		d.Styles.SelectedDesc = s.Foreground(accent)
 	}
@@ -389,6 +392,7 @@ func (m *listModel) resize(width, height int) {
 			continue
 		}
 		l.active = active
+		l.page = nil
 		l.cols = ui.CalculateResponsiveColumns(w, l.hasTags)
 		l.control.SetDelegate(laneDelegate(m.mode == boardMode, active, w, innerHeight))
 		l.control.SetSize(w, innerHeight)
@@ -442,7 +446,7 @@ func (m *listModel) view(width, height int, focused bool) (string, string) {
 		status := laneStatuses[m.mode][i]
 		count := len(l.rows)
 		if m.mode == backlogMode {
-			count = l.roots
+			count = len(l.roots)
 		}
 		w := l.control.Width()
 		label := fmt.Sprintf(" ● %s (%d)", laneLabels[status], count)
@@ -457,7 +461,7 @@ func (m *listModel) view(width, height int, focused bool) (string, string) {
 			heading += "\n"
 		}
 		frame := panelFrame(focused && l.active).Width(w).Height(height - 2).MaxHeight(height)
-		parts = append(parts, frame.Render(heading+"\n"+l.control.View()))
+		parts = append(parts, frame.Render(heading+"\n"+m.laneView(l)))
 	}
 	return m.header(width), lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 }

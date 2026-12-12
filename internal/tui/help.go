@@ -48,7 +48,9 @@ func (a *App) planningHelp() string {
 	case len(a.list.selectedBeans) > 0:
 		count := listTitleStyle.Render(fmt.Sprintf("%d selected  ", len(a.list.selectedBeans)))
 		return count + shortHelp(a.width-lipgloss.Width(count), markedHints)
-	case a.list.mode != treeMode:
+	case a.list.mode == backlogMode:
+		return shortHelp(a.width, backlogHints)
+	case a.list.mode == boardMode:
 		return shortHelp(a.width, boardHints)
 	default:
 		return shortHelp(a.width, treeHints)
@@ -68,8 +70,8 @@ func newHelpOverlayModel(width, height int) helpOverlayModel {
 func (m *helpOverlayModel) resize(width, height int) {
 	m.body.Width = max(1, min(79, width-6))
 	groups := [][]key.Binding{
-		{viewsKey, moveKey, columnKey, pageKey, endsKey, openKey, filterKey, tagKey, clearKey, previewKey, focusKey, resizeKey, scrollKey, linksKey, followKey, quitKey},
-		{createKey, editKey, saveKey, editorKey, markKey, shiftKey, reorderKey, statusKey, typeKey, priorityKey, parentKey, blockingKey, copyKey, archiveKey, archiveAllKey, archivesKey},
+		{viewsKey, moveKey, branchKey, foldKey, columnKey, pageKey, endsKey, openKey, filterKey, tagKey, clearKey, previewKey, focusKey, resizeKey, scrollKey, linksKey, followKey},
+		{quitKey, createKey, editKey, saveKey, editorKey, markKey, shiftKey, reorderKey, statusKey, typeKey, priorityKey, parentKey, blockingKey, copyKey, archiveKey, archiveAllKey, archivesKey},
 	}
 	var content string
 	if m.body.Width >= 74 {
