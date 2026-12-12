@@ -4,7 +4,7 @@ Beans is an agentic-first issue tracker. Issues ("beans") live as markdown files
 
 - **CLI** (`beans` binary) — create, list, update, and query beans from the terminal
 - **Terminal TUI** — Bubbletea-based interactive interface
-- **Beans UI** (`beans serve`) — SvelteKit SPA served by an embedded Go HTTP server, communicating via GraphQL (queries, mutations, subscriptions over WebSocket)
+- **Beans UI** (`beans-serve`) — SvelteKit SPA served by an embedded Go HTTP server, communicating via GraphQL (queries, mutations, subscriptions over WebSocket)
 
 The Beans UI is the primary development focus. It includes a backlog board, per-bean agent chat (spawning Claude Code processes), git worktree management, file change diffs, and terminal sessions.
 
@@ -42,8 +42,8 @@ Key packages:
 
 ## Build
 
-- `mise build` to build a `./beans` executable
-- The frontend is built and embedded into the Go binary at compile time
+- `mise build` builds `./beans`, `./beans-tui` and `./beans-serve`
+- The frontend is embedded into `./beans-serve` at compile time
 
 # GraphQL Subscriptions
 
@@ -75,7 +75,7 @@ Key packages:
 ## Unit Tests
 
 - Run all tests: `mise test`
-- Run specific package: `go test ./internal/bean/`
+- Run specific package: `go test ./pkg/bean/`
 - Use table-driven tests following Go conventions
 
 ## E2E Tests

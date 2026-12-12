@@ -97,7 +97,7 @@ homebrew_casks:
       owner: hmans
       name: homebrew-beans
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
-    homepage: "https://github.com/hmans/beans"
+    homepage: "https://github.com/hamstah/beans"
     description: "Agentic-first issue tracker"
     license: "Apache-2.0"
     hooks:

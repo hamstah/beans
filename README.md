@@ -1,92 +1,117 @@
-![beans](https://github.com/user-attachments/assets/776f094c-f2c4-4724-9a0b-5b87e88bc50d)
+# Beans
 
-[![License](https://img.shields.io/github/license/hmans/beans?style=for-the-badge)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/hmans/beans?style=for-the-badge)](https://github.com/hmans/beans/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/hmans/beans/test.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/hmans/beans/actions/workflows/test.yml)
-[![Go Version](https://img.shields.io/github/go-mod/go-version/hmans/beans?style=for-the-badge)](https://go.dev/)
-[![Go Report Card](https://goreportcard.com/badge/github.com/hmans/beans?style=for-the-badge)](https://goreportcard.com/report/github.com/hmans/beans)
+[![License](https://img.shields.io/github/license/hamstah/beans)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/hamstah/beans)](go.mod)
+[![Tests](https://github.com/hamstah/beans/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/hamstah/beans/actions/workflows/test.yml)
 
-**Beans is an issue tracker for you, your team, and your coding agents.** Instead of tracking tasks in a separate application, Beans stores them right alongside your code. You can use the `beans` CLI to interact with your tasks, but more importantly, so can your favorite coding agent!
+**Beans is an issue tracker that lives in your repository.** Each issue (a *bean*) is a Markdown file with YAML front matter in `.beans/`. Plan work in the terminal or browser, update it from the CLI, and review changes alongside the code in Git. No hosted service or coding agent is required.
 
-This gives your robot friends a juicy upgrade: now they get a complete view of your project, make suggestions for what to work on next, track their progress, create bug issues for problems they find, and more.
+This is [hamstah/beans](https://github.com/hamstah/beans), a fork of Hendrik Mans’s [original Beans](https://github.com/hmans/beans). For background on the original project and its direction, read [An Update on Beans](https://hmans.dev/blog/beans-update).
 
-You've been programming all your life; now you get to be a product manager. Let's go! 🚀
+[![Watch the Beans demo: the Atlas cycling project in the terminal tree view](docs/beans-demo.png)][demo]
 
-## Announcement Trailer ✨
+[Watch the 36-second demo (MP4)][demo] · [Install](#installation) · [Quick start](#quick-start) · [Terminal shortcuts](#terminal-ui) · [Web UI](#web-ui) · [Agent setup](#coding-agents) · [Build from source](#building-from-source)
 
-https://github.com/user-attachments/assets/dbe45408-d3ed-4681-a436-a5e3046163da
-
-## Stability Warning ⚠️
-
-Beans is still under heavy development, and its features and APIs may still change significantly. If you decide to use it now, please follow the release notes closely.
-
-Since Beans emits its own prompt instructions for your coding agent, most changes will "just work"; but sometimes, we modify the schema of the underlying data files, which may require some manual migration steps. If you get caught by one of these changes, your agent will often be able to migrate your data for you:
-
-```
-The Beans data format has changed. Please migrate this project's beans to the new format.
-```
-
-## Features
-
-- **Track tasks, bugs, features**, and more right alongside your code.
-- **Plain old Markdown files** stored in a `.beans` directory in your project. Easy to version control, readable and editable by humans and machines alike!
-- Use the `beans` CLI to create, list, view, update, and archive beans; but more importantly, **let your coding agent do it for you**!
-- **Supercharge your robot friend** with full context about your project and its open tasks. A built-in **GraphQL query engine** allows your agent to get exactly the information it needs, keeping token use to a minimum.
-- **Project memory**: Completed beans are archived and serve as project memory that your coding agent can query for context about past work.
-- A beautiful **built-in** TUI for browsing and managing your beans from the terminal.
-- Generates a **Markdown roadmap document** for your project from your data.
+[demo]: https://raw.githubusercontent.com/hamstah/beans/main/docs/beans-demo.mp4
 
 ## Installation
 
-We'll need to do three things:
+Beans ships as three executables: `beans` (CLI), `beans-tui` (terminal UI) and `beans-serve` (web UI). The web UI is bundled with its server. No Go or Node.js runtime is needed to use them.
 
-1. Install the `beans` CLI tool.
-2. Configure your project to use it.
-3. Configure your coding agent to interact with it.
+This fork doesn’t have a [binary release](https://github.com/hamstah/beans/releases) yet. On Linux or macOS, install Git and [mise](https://mise.jdx.dev/getting-started.html), then run:
 
-Either download Beans from the [Releases section](https://github.com/hmans/beans/releases), or install it via Homebrew:
-
-```bash
-brew install hmans/beans/beans
+```sh
+git clone https://github.com/hamstah/beans.git
+cd beans
+mise trust
+mise run install
 ```
 
-Alternatively, install directly via Go:
+You can use `make install` or `just install` in place of `mise run install`. All three run setup automatically and install Beans in `~/.local/bin`. **Use `mise run install`, not `mise install`**: the latter installs only the build tools.
 
-```bash
-go install github.com/hmans/beans@latest
-```
+Make sure `~/.local/bin` is on your `PATH`, then run `beans version`. To install elsewhere, set `BINDIR`, for example `BINDIR="$HOME/bin" make install`.
 
-## Configure Your Project
+Want to build without installing? See [Building from source](#building-from-source).
 
-Inside the root directory of your project, run:
+## Quick start
 
-```bash
+Switch to the **project you want to track**, not the Beans source checkout. Run `beans init` once in its root:
+
+```sh
 beans init
+beans create "Save a route" --type feature --tag maps
+beans list --tag maps
+beans-tui
 ```
 
-This will create a `.beans/` directory and a `.beans.yml` configuration file at the project root. All of it is meant to be tracked in your version control system.
+Commit `.beans.yml` and `.beans/` with your project. The configuration sets the ID prefix, default issue type and status, and web server port. If you already have beans, skip `init`.
 
-From this point onward, you can interact with your Beans through the `beans` CLI. To get a list of available commands:
+| Task | Command |
+| --- | --- |
+| Find unblocked work you can start | `beans list --ready` |
+| Read an issue | `beans show <id>` |
+| Start work | `beans update <id> --status in-progress` |
+| Add a child task | `beans create "Name the route" --parent <id>` |
+| Finish work | `beans update <id> --status completed` |
+| Script a report | `beans list --json` |
+| Explore commands and flags | `beans help` or `beans list --help` |
 
-```bash
-beans help
+Replace `<id>` with an ID from `beans list`. Use `beans roadmap` to generate a Markdown roadmap from milestones and epics, or `beans graphql --help` for custom queries.
+
+### Open another project
+
+Beans searches upward from the current directory for `.beans.yml`. Use `--config` to load another project’s settings, or `--beans-path` to override **only** the data directory:
+
+```sh
+beans-tui --config ../atlas/.beans.yml
+beans-tui --beans-path ../atlas/.beans
+BEANS_PATH=../atlas/.beans beans list
 ```
 
-But more importantly, you'll want to get your coding agent set up to use it. Let's dive in!
+The flag takes precedence over `BEANS_PATH`, which takes precedence over the configured path.
 
-## Agent Configuration
+## Terminal UI
 
-The most basic way to teach your agent about Beans is to simply add the following instruction to your `AGENTS.md`, `CLAUDE.md`, or equivalent file:
+Run `beans-tui`. Press `?` for the shortcuts available in the current view or `q` to quit.
 
+| Action | Keys |
+| --- | --- |
+| Switch to tree, backlog or board | `1`, `2`, `3` |
+| Navigate or reorder | `j` / `k` to move, `J` / `K` to reorder |
+| Navigate the tree | `h` / `←` to collapse or go to the parent, `l` / `→` to expand or enter a branch |
+| Fold a branch in tree or backlog | `z` |
+| Switch columns in backlog or board | `h` / `l` to navigate, `H` / `L` to move a bean (root beans only in backlog) |
+| Filter by title, ID, type, status or tag | `/` to search, `g` then `t` to pick a tag, `Esc` to clear |
+| Create or edit | `c` to create, `E` to edit, `Ctrl+S` to save, `e` for your external editor |
+| Control the preview | `v` to toggle, `[` / `]` to resize, `Tab` to focus for scrolling |
+| Follow relationships and Markdown references | `Enter` to open details, `Tab` to switch to links, `Enter` to follow |
+| Archive completed or scrapped beans | `Space` to mark, `a` to review and confirm, `A` to toggle archived beans |
+| Archive all matching completed beans | `Ctrl+A`, then confirm |
+
+Search opens matching branches temporarily. Clear the filter to restore your folds or reorder beans. The TUI saves the view, selections, filters and preview layout per checkout under `$XDG_STATE_HOME/beans/tui` (default `~/.local/state/beans/tui`).
+
+## Web UI
+
+Run `beans-serve` in your project and open [localhost:8080](http://localhost:8080/). Use **Backlog** to plan related work or **Board** to see it by status. Changes to bean files appear without a page reload.
+
+Use `beans-serve --port 8081` to override `server.port` in `.beans.yml`. The server listens on all network interfaces and provides access to local workspaces and terminals. Keep it on a trusted network; don’t expose it to the public internet.
+
+See the [frontend guide](frontend/README.md) to work on the SvelteKit UI.
+
+## Coding agents
+
+`beans prime` prints instructions for working with the project’s beans. Add this to `AGENTS.md`, `CLAUDE.md` or your agent’s equivalent:
+
+```text
+Before starting work, run `beans prime` and follow its instructions.
+Include the relevant bean IDs in commit messages.
 ```
-**IMPORTANT**: before you do anything else, run the `beans prime` command and heed its output.
-```
 
-Some agents provide mechanisms to automate this step:
+Try asking: “Which unblocked bug should we tackle next? Show me the bean and its dependencies before editing anything.”
 
 ### Claude Code
 
-An official Beans plugin for Claude is in the works, but for the time being, please manually add the following hooks to your project's `.claude/settings.json` file:
+To load the instructions automatically, merge these hooks into your project’s `.claude/settings.json`, keeping any existing hooks:
 
 ```json
 {
@@ -103,87 +128,29 @@ An official Beans plugin for Claude is in the works, but for the time being, ple
 
 ### OpenCode
 
-Beans integrates with OpenCode via a plugin that injects task context into your sessions. To set it up, **copy the plugin** from [`.opencode/plugin/beans-prime.ts`](.opencode/plugin/beans-prime.ts) to your project's `.opencode/plugin/` directory (or `~/.opencode/plugin/` for global availability across all projects).
+Copy [beans-prime.ts](.opencode/plugin/beans-prime.ts) to your project’s `.opencode/plugin/` directory. The plugin adds the output of `beans prime` to the system prompt and compaction context when `beans` is on `PATH` and the project has `.beans.yml`.
 
-## Usage Hints
+## Upgrading
 
-As a human, you can get an overview of the CLI's functionalities by running:
+Commit your project’s beans before upgrading. Review [changes on main](https://github.com/hamstah/beans/commits/main/), then run `git pull --ff-only` and `mise run install` in the Beans checkout. Use the same `BINDIR` as before if you changed it.
 
-```bash
-beans help
-```
+## Building from source
 
-You might specifically be interested in the interactive TUI:
+In the Beans checkout, review [mise.toml](mise.toml) and run `mise trust` once. Choose **one column** below. Make and just are optional shortcuts for the same mise tasks.
 
-```bash
-beans-tui
-```
+You can go straight to **Build**. It runs setup automatically: mise provisions Go, Node.js and pnpm, installs dependencies and generates GraphQL code. The build embeds the web UI and writes `./beans`, `./beans-tui` and `./beans-serve` to the checkout without installing them.
 
-Press `1`, `2`, or `3` for the tree, backlog, or board. Use `j`/`k` to navigate
-and `J`/`K` to reorder. In the tree, `h` or Left collapses a branch or moves to
-the parent. `l` or Right expands a branch or moves to its first child.
-In the backlog and board, `h`/`l` switch columns and `H`/`L` move beans between them.
+| Task | mise | [Make](Makefile) | [just](justfile) |
+| --- | --- | --- | --- |
+| Set up dependencies and generated code only | `mise run setup` | `make setup` | `just setup` |
+| Build | `mise run build` | `make` or `make build` | `just` or `just build` |
+| Build and install | `mise run install` | `make install` | `just install` |
+| Regenerate GraphQL code | `mise run codegen` | `make codegen` | `just codegen` |
+| Run the development servers | `mise run dev` | `make dev` | `just dev` |
+| Run browser and Go tests | `mise run test` | `make test` | `just test` |
 
-`z` toggles a branch in the tree or backlog. `/` filters by title, ID, type,
-status, or tag. `g t` picks a tag. Filtering temporarily opens matching branches;
-`Esc` clears the filter and restores the previous folds.
-
-Use `c` to create or `E` to edit, then `Ctrl+S` to save. `e` opens your external
-editor. Mark beans with `Space` and press `a` to archive completed or scrapped
-beans. `Ctrl+A` archives all matching completed beans after confirmation. `A`
-toggles archived beans.
-
-`v` toggles the preview, `[` and `]` resize it, and `Tab` focuses it for scrolling.
-In details, `Tab` switches between the description and links, including bean
-references in Markdown. `Enter` follows a link. Press `?` for all shortcuts.
-
-The TUI remembers your view, selections, filters, and preview layout per checkout
-under `$XDG_STATE_HOME/beans/tui` (default `~/.local/state/beans/tui`).
-
-### Example Workflows
-
-**But the real power of Beans** comes from letting your coding agent manage your tasks for you.
-
-Assuming you have integrated Beans into your coding agent correctly, it will already know how to create and manage beans for you. You can use the usual assortment of natural language inquiries. If you've just
-added Beans to an existing project, you could try asking your agent to identify potential tasks and create beans for them:
-
-```
-Are there any tasks we should be tracking for this project? If so, please create beans for them.
-```
-
-If you already have some beans available, you can ask your agent to recommend what to work on next:
-
-```
-What should we work on next?
-```
-
-You can also specifically ask it to start working on a particular bean:
-
-```
-It's time to tackle myproj-123.
-```
-
-Consider that your agent will be just as capable to deal with beans as it is with code, so how about using it to quickly restructure your tasks?
-
-```
-Please inspect this project's beans and reorganize them into epics. Also please create 2-3 milestones to group these epics in a meaningful way.
-```
-
-You can also add Beans-specific instructions to your `AGENTS.md`, `CLAUDE.md` or equivalent file, for example:
-
-```
-When making a commit, include the relevant bean IDs in the commit message
-```
-
-## Contributing
-
-This project currently does not accept contributions -- it's just way too early for that!
-But if you do have suggestions or feedback, please feel free to open an issue.
+Only the Go live-reload server needs `watchexec`. Setup, building and installation don’t require it. See the [frontend guide](frontend/README.md) for development and browser test prerequisites.
 
 ## License
 
-This project is licensed under the Apache-2.0 License. See the [LICENSE](LICENSE) file for details.
-
-## Getting in Touch
-
-If you have any questions, suggestions, or just want to say hi, feel free to reach out to me [on Bluesky](https://bsky.app/profile/hmans.dev), or [open an issue](https://github.com/hmans/beans/issues) in this repository.
+[Apache License 2.0](LICENSE).
