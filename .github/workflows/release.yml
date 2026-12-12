@@ -44,7 +44,7 @@ jobs:
       - name: Install dependencies
         run: mise deps
       - name: Build frontend
-        run: mise build:frontend
+        run: mise run build:embed
       # More assembly might be required: Docker logins, GPG, etc.
       # It all depends on your needs.
       - name: Run GoReleaser

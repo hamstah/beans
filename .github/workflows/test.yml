@@ -41,7 +41,13 @@ jobs:
       - name: Install Playwright browsers
         working-directory: frontend
         run: npx playwright install --with-deps chromium
-      - name: Build
-        run: mise build
+      - name: Build and verify user installation
+        env:
+          BINDIR: ${{ runner.temp }}/beans-bin
+        run: |
+          mise run install
+          "$BINDIR/beans" version
+          "$BINDIR/beans-tui" --help
+          "$BINDIR/beans-serve" --help
       - name: Test
         run: mise test

@@ -2,19 +2,14 @@
 go = "1.27.5"
 node = "latest"
 pnpm = "latest"
-svu = "latest"
-watchexec = "latest"
-
-[hooks]
-postinstall = "npx corepack enable"
 
 [tasks.setup]
 description = "Set up the project (install all dependencies, generate code)"
-depends = ["deps", "codegen"]
+depends = "codegen"
 
 [tasks.deps]
 description = "Install all dependencies"
-run = { tasks = ["deps:backend", "deps:frontend"] }
+depends = ["deps:backend", "deps:frontend"]
 
 [tasks."deps:backend"]
 description = "Install backend dependencies"
@@ -24,18 +19,22 @@ sources = ["go.mod", "go.sum"]
 [tasks."deps:frontend"]
 description = "Install frontend dependencies"
 dir = "frontend"
-run = "pnpm install"
-sources = ["frontend/package.json", "frontend/pnpm-lock.yaml"]
+run = "pnpm install --frozen-lockfile"
+sources = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc"]
+outputs = ["node_modules/.bin/vite", "node_modules/.bin/graphql-codegen"]
 
 [tasks.codegen]
+description = "Generate Go and TypeScript GraphQL code"
+depends = "deps"
 run = ["go generate ./...", "cd frontend && pnpm codegen"]
 
 [tasks.test]
-depends = ["codegen", "test:e2e"]
+depends = "test:e2e"
 run = "go test ./..."
 
 [tasks."build:frontend"]
 description = "Build the SvelteKit frontend"
+depends = "setup"
 dir = "frontend"
 run = "pnpm build"
 
@@ -50,7 +49,8 @@ touch internal/web/dist/.gitkeep
 """
 
 [tasks.build]
-depends = ["codegen", "build:embed"]
+description = "Build beans, beans-tui and beans-serve with the embedded web UI"
+depends = "build:embed"
 run = """
 LDFLAGS="\
   -X github.com/hmans/beans/internal/version.Version=$(git describe --tags --always --dirty 2>/dev/null || echo dev) \
@@ -75,14 +75,16 @@ description = "Build and run the beans-tui terminal UI"
 run = "go run ./cmd/beans-tui"
 
 [tasks.install]
+description = "Build and install all three executables in BINDIR (default: ~/.local/bin)"
 depends = "build"
 run = """
-cp beans ~/.local/bin/beans
-cp beans-serve ~/.local/bin/beans-serve
-cp beans-tui ~/.local/bin/beans-tui
+bindir="${BINDIR:-$HOME/.local/bin}"
+mkdir -p "$bindir"
+install -m 755 beans beans-tui beans-serve "$bindir/"
 """
 
 [tasks."release:patch"]
+tools.svu = "latest"
 description = "Create a patch version tag (e.g., v0.1.4 → v0.1.5)"
 run = """
 set -e
@@ -93,6 +95,7 @@ echo "To release, run: git push && git push --tags"
 """
 
 [tasks."release:minor"]
+tools.svu = "latest"
 description = "Create a minor version tag (e.g., v0.1.4 → v0.2.0)"
 run = """
 set -e
@@ -103,6 +106,7 @@ echo "To release, run: git push && git push --tags"
 """
 
 [tasks."release:major"]
+tools.svu = "latest"
 description = "Create a major version tag (e.g., v0.1.4 → v1.0.0)"
 run = """
 set -e
@@ -119,16 +123,18 @@ dir = "frontend"
 run = "pnpm test:e2e"
 
 [tasks."dev:serve"]
+tools.watchexec = "latest"
+depends = "setup"
 run = "mise watch beans-serve --restart"
 
 [tasks."dev:frontend"]
+depends = "setup"
 dir = "frontend"
 run = "pnpm dev --port ${VITE_PORT:-5173}"
 
 [tasks.dev]
 description = "Run the development server"
-depends = "setup"
-run = { tasks = ["dev:serve", "dev:frontend"] }
+depends = ["dev:serve", "dev:frontend"]
 
 [tasks."dev:kill"]
 description = "Kill any lingering dev processes"
