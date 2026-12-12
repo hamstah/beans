@@ -91,6 +91,9 @@ Run `beans-tui`. Press `?` for the shortcuts available in the current view or `q
 | Control the preview | `v` to toggle, `[` / `]` to resize, `Tab` to focus for scrolling |
 | Follow relationships and Markdown references | `Enter` to open details, `Tab` to switch to links, `Enter` to follow |
 | Manage dependencies | `b` to choose which beans the current bean blocks, `Space` to toggle, `Enter` to apply |
+| Plan work | `D` opens a copy, `u` undoes the last change, `F` opens saved filters |
+| Bulk changes | Mark beans with `Space`, then `T` to add or remove tags (`+maps, -old`) or `p` to set their parent |
+| Inspect work | `d` opens the dependency tree, `x` toggles a Markdown checklist item |
 | Archive completed or scrapped beans | `Space` to mark, `a` to review and confirm, `A` to toggle archived beans |
 | Archive all matching completed beans | `Ctrl+A`, then confirm |
 

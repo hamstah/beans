@@ -52,6 +52,8 @@ type openParentPickerMsg struct {
 
 // App owns a single planning selection shared by actions and the preview.
 type App struct {
+	undo, editorUndo     *undoRecord
+	dialog               *textPrompt
 	state, previousState viewState
 	list                 listModel
 	detail               detailModel
@@ -131,15 +133,20 @@ func (a *App) typing() bool {
 }
 
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if a.finder != nil {
+	if a.finder != nil || a.dialog != nil {
 		switch m := msg.(type) {
 		case tea.WindowSizeMsg:
-			a.finder.resize(m.Width, m.Height)
+			if a.finder != nil {
+				a.finder.resize(m.Width, m.Height)
+			}
 		case beansChangedMsg:
 			// Keep the underlying selection current.
 		default:
 			if k, ok := msg.(tea.KeyMsg); ok && k.Type == tea.KeyCtrlC {
 				return a, tea.Quit
+			}
+			if a.dialog != nil {
+				return a, a.updatePrompt(msg)
 			}
 			return a, a.updateFinder(msg)
 		}
@@ -273,12 +280,21 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.state != viewForm {
 			return a, nil
 		}
+		var record *undoRecord
+		if a.form.id != "" {
+			record = a.beginUndo([]string{a.form.id})
+		}
 		b, err := a.form.save(a.resolver, msg)
 		if err != nil {
 			a.form.err = err
 			return a, nil
 		}
 		f := a.form
+		if f.id == "" {
+			a.createdUndo(b.ID)
+		} else {
+			a.finishUndo(record)
+		}
 		a.form = nil
 		a.state = a.previousState
 		a.refresh(b.ID)
@@ -297,7 +313,12 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case openEditorMsg:
 		return a, a.openEditor(msg)
 	case editorFinishedMsg:
-		a.report(a.finishEditor(msg.err))
+		err := a.finishEditor(msg.err)
+		if err == nil && a.editorUndo != nil {
+			a.finishUndo(a.editorUndo)
+		}
+		a.editorUndo = nil
+		a.report(err)
 		a.refresh(a.list.currentID())
 		return a, nil
 	case copyBeanIDMsg:
@@ -384,6 +405,9 @@ func (a *App) planningView() string {
 }
 
 func (a *App) View() string {
+	if a.dialog != nil {
+		return a.dialog.view(a.width, a.height)
+	}
 	if a.finder != nil {
 		return a.finder.view(a.width, a.height)
 	}

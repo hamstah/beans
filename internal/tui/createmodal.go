@@ -21,6 +21,7 @@ type saveFormMsg struct{ todo, again bool }
 type closeFormMsg struct{}
 
 type beanForm struct {
+	duplicateBody                 *string
 	tagsInput                     *huh.Input
 	discard                       bool
 	model                         *huh.Form
@@ -233,13 +234,19 @@ func (f *beanForm) save(r *beangraph.CoreResolver, action saveFormMsg) (*bean.Be
 		}
 	}
 	if f.id == "" {
+		body := &f.body
+		if f.duplicateBody != nil && f.initialBody == f.body {
+			body = f.duplicateBody
+		} else if f.bodyTooLong {
+			return nil, errors.New("body too long for this form; use the external editor (e)")
+		}
 		status := f.status
 		if action.todo {
 			status = "todo"
 		}
 		return r.CreateBean(context.Background(), model.CreateBeanInput{
 			Title: title, Type: &f.kind, Status: &status, Priority: &f.priority,
-			Parent: &parent, Tags: tagged.Tags, Body: &f.body,
+			Parent: &parent, Tags: tagged.Tags, Body: body,
 		})
 	}
 	input := model.UpdateBeanInput{

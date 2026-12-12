@@ -4,12 +4,12 @@ import (
 	"context"
 
 	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beangraph"
 	"github.com/hmans/beans/pkg/beangraph/model"
 )
 
 // moveBean swaps adjacent siblings, or adjacent cards in a flat board column.
-func moveBean(r *beangraph.CoreResolver, b *bean.Bean, delta int, board bool) error {
+func (a *App) moveBean(b *bean.Bean, delta int, board bool) error {
+	r := a.resolver
 	ctx := context.Background()
 	all, err := r.Beans(ctx, &model.BeanFilter{Status: []string{b.Status}})
 	if err != nil {
@@ -36,6 +36,8 @@ func moveBean(r *beangraph.CoreResolver, b *bean.Bean, delta int, board bool) er
 	upper, lower := min(from, to), max(from, to)
 
 	start, keys := moveOrderKeys(group, upper, lower, delta)
+	record := a.beginUndo(nil)
+	defer a.finishUndo(record)
 	for i, order := range keys {
 		item := group[start+i]
 		if item.Order == order {
@@ -49,7 +51,9 @@ func moveBean(r *beangraph.CoreResolver, b *bean.Bean, delta int, board bool) er
 			}
 			input.IfMatch = &etag
 		}
+		record.capture(a, item.ID)
 		if _, err := r.UpdateBean(ctx, item.ID, input); err != nil {
+			record.skip(item.ID)
 			return err
 		}
 	}

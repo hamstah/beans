@@ -45,6 +45,7 @@ type lane struct {
 }
 
 type listModel struct {
+	filterMode    filterMode
 	links         map[string]*relations
 	resolver      *beangraph.CoreResolver
 	config        *config.Config
@@ -94,7 +95,9 @@ func (m *listModel) currentID() string {
 	return ""
 }
 
-func (m *listModel) filtered() bool { return m.tagFilter != "" || m.filter.Value() != "" }
+func (m *listModel) filtered() bool {
+	return m.filterMode != 0 || m.tagFilter != "" || m.filter.Value() != ""
+}
 
 func matchesText(b *bean.Bean, query string) bool {
 	if query == "" {
@@ -148,7 +151,7 @@ func (m *listModel) rebuild(id string) {
 		if !m.showArchived && isArchived(b) {
 			continue
 		}
-		match := (m.tagFilter == "" || b.HasTag(m.tagFilter)) && matchesText(b, query)
+		match := (m.tagFilter == "" || b.HasTag(m.tagFilter)) && matchesText(b, query) && m.matchesFilter(b)
 		if m.mode == boardMode {
 			if i := slices.Index(statuses, b.Status); i >= 0 && match {
 				m.lanes[i].rows = append(m.lanes[i].rows, laneRow{TreeNode: &ui.TreeNode{Bean: b, Matched: true}})
@@ -297,6 +300,7 @@ func (m *listModel) navigate(msg tea.KeyMsg) tea.Cmd {
 		} else if m.filtered() {
 			m.filter.Reset()
 			m.tagFilter = ""
+			m.filterMode = 0
 			m.rebuild(m.currentID())
 		} else if m.focusID != "" {
 			m.focusBranch()
@@ -427,6 +431,9 @@ func (m *listModel) header(width int) string {
 	}
 	if m.focusID != "" {
 		extra += "  ↳ " + m.focusID
+	}
+	if label := m.filterLabel(); label != "" {
+		extra += "  " + label
 	}
 	if m.tagFilter != "" {
 		extra += "  #" + m.tagFilter

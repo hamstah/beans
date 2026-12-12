@@ -72,7 +72,7 @@ func TestMoveBean(t *testing.T) {
 				items[i] = &bean.Bean{ID: string(rune('a' + i)), Order: key}
 			}
 			r := orderResolver(t, items[:]...)
-			if err := moveBean(r, items[tt.from], tt.delta, false); err != nil {
+			if err := New(r.Core, r.Core.Config()).moveBean(items[tt.from], tt.delta, false); err != nil {
 				t.Fatal(err)
 			}
 			var got string
@@ -111,7 +111,7 @@ func TestMoveBeanGroup(t *testing.T) {
 			if err := r.Core.Archive("old"); err != nil {
 				t.Fatal(err)
 			}
-			if err := moveBean(r, b, 1, tt.board); err != nil {
+			if err := New(r.Core, r.Core.Config()).moveBean(b, 1, tt.board); err != nil {
 				t.Fatal(err)
 			}
 			var got string

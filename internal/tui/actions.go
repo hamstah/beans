@@ -36,6 +36,18 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	switch key {
+	case "u":
+		a.undoLast()
+	case "D":
+		return a.duplicate(b)
+	case "T":
+		return a.editTags()
+	case "F":
+		return a.chooseFilter()
+	case "d":
+		return a.dependencies()
+	case "x":
+		return a.checklist()
 	case "ctrl+p":
 		return a.findBean()
 	case ":":
@@ -120,7 +132,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		if key == "K" {
 			delta = -1
 		}
-		a.report(moveBean(a.resolver, b, delta, m.mode == boardMode))
+		a.report(a.moveBean(b, delta, m.mode == boardMode))
 		a.refresh(b.ID)
 	case "H", "L":
 		if b == nil || m.mode == treeMode {
@@ -141,8 +153,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		if i >= 0 && i < len(m.lanes) {
 			status := laneStatuses[m.mode][i]
 			order := ""
-			a.report(a.updateBean(b.ID, model.UpdateBeanInput{Status: &status, Order: &order}))
-			a.refresh(b.ID)
+			a.batch([]string{b.ID}, func(id string) error { return a.updateBean(id, model.UpdateBeanInput{Status: &status, Order: &order}) })
 		}
 	case "c":
 		return a.resumeDraft()
@@ -232,7 +243,7 @@ func (a *App) openForm(b *bean.Bean) tea.Cmd {
 }
 
 func (a *App) updateBean(id string, input model.UpdateBeanInput) error {
-	if a.config.Beans.RequireIfMatch {
+	if input.IfMatch == nil && a.config.Beans.RequireIfMatch {
 		etag, err := a.core.StoredETag(id)
 		if err != nil {
 			return err
@@ -253,8 +264,10 @@ func (a *App) batch(ids []string, mutate func(string) error) {
 	var first error
 	failed := 0
 	current := a.list.currentID()
+	record := a.beginUndo(ids)
 	for _, id := range ids {
 		if err := mutate(id); err != nil {
+			record.skip(id)
 			failed++
 			if first == nil {
 				first = fmt.Errorf("%s: %w", id, err)
@@ -263,6 +276,7 @@ func (a *App) batch(ids []string, mutate func(string) error) {
 			delete(a.list.selectedBeans, id)
 		}
 	}
+	a.finishUndo(record)
 	a.refresh(current)
 	if failed > 1 {
 		first = fmt.Errorf("%d failed · %w", failed, first)
@@ -330,6 +344,7 @@ func (a *App) openEditor(msg openEditorMsg) tea.Cmd {
 		return nil
 	}
 	a.editingBeanID, a.editingBeanModTime = msg.beanID, info.ModTime()
+	a.editorUndo = a.beginUndo([]string{msg.beanID})
 	return tea.ExecProcess(exec.Command(getEditor(), path), func(err error) tea.Msg { return editorFinishedMsg{err} })
 }
 

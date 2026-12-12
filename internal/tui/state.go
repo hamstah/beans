@@ -11,13 +11,15 @@ import (
 
 // State belongs to this user and checkout, not to the project's issue files.
 type sessionState struct {
-	Mode         planningMode      `json:"mode"`
-	Selection    [modeCount]string `json:"selection"`
-	Filter       string            `json:"filter"`
-	Tag          string            `json:"tag"`
-	PreviewWidth int               `json:"previewWidth"`
-	HidePreview  bool              `json:"hidePreview"`
-	ShowArchive  bool              `json:"showArchive"`
+	Filters      map[string]savedFilter `json:"filters,omitempty"`
+	FilterMode   filterMode             `json:"filterMode,omitempty"`
+	Mode         planningMode           `json:"mode"`
+	Selection    [modeCount]string      `json:"selection"`
+	Filter       string                 `json:"filter"`
+	Tag          string                 `json:"tag"`
+	PreviewWidth int                    `json:"previewWidth"`
+	HidePreview  bool                   `json:"hidePreview"`
+	ShowArchive  bool                   `json:"showArchive"`
 }
 
 func statePath(root string) (string, error) {
@@ -55,6 +57,7 @@ func (a *App) restore(path string) error {
 	a.list.mode = state.Mode
 	a.list.filter.SetValue(state.Filter)
 	a.list.tagFilter = state.Tag
+	a.list.filterMode = state.FilterMode
 	a.list.showArchived = state.ShowArchive
 	return nil
 }
@@ -65,6 +68,7 @@ func (a *App) save(path string) error {
 	state.Selection[state.Mode] = a.list.currentID()
 	state.Filter = a.list.filter.Value()
 	state.Tag = a.list.tagFilter
+	state.FilterMode = a.list.filterMode
 	state.ShowArchive = a.list.showArchived
 	data, err := json.Marshal(state)
 	if err != nil {

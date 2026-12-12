@@ -54,7 +54,7 @@ var (
 	treeHints       = []key.Binding{branchKey, openKey, filterKey, helpKey, createKey, editKey, editorKey, markKey, archiveKey, previewKey, quitKey}
 	backlogHints    = []key.Binding{columnKey, foldKey, helpKey, shiftKey, reorderKey, filterKey, openKey, createKey, editKey, quitKey}
 	boardHints      = []key.Binding{columnKey, moveKey, helpKey, shiftKey, reorderKey, filterKey, openKey, createKey, editKey, quitKey}
-	markedHints     = []key.Binding{clearKey, statusKey, typeKey, priorityKey, parentKey, archiveKey, copyKey, helpKey}
+	markedHints     = []key.Binding{clearKey, statusKey, typeKey, priorityKey, parentKey, tagsKey, archiveKey, copyKey, helpKey}
 	previewHints    = []key.Binding{scrollKey, backKey, resizeKey, openKey, helpKey}
 	filterHints     = []key.Binding{applyKey, cancelKey}
 	createHints     = []key.Binding{binding("ctrl+s", "save"), binding("ctrl+t", "todo"), binding("alt+p", "parent"), binding("ctrl+n", "another"), binding("ctrl+p", "find parent"), binding("ctrl+e", "editor"), binding("esc", "keep draft")}

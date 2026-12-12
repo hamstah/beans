@@ -16,7 +16,7 @@ var (
 )
 
 func (a *App) palette() tea.Cmd {
-	actions := []key.Binding{jumpKey, binding("c", "create or resume"), binding("C", "create child"), binding("E", "edit bean"), editorKey, openKey, subtreeKey, parentJumpKey, unfoldKey, collapseKey, filterKey, tagKey, previewKey, statusKey, typeKey, priorityKey, parentKey, blockingKey, copyKey, archiveKey, archivesKey, binding("1", "tree"), binding("2", "backlog"), binding("3", "board"), helpKey}
+	actions := []key.Binding{jumpKey, binding("c", "create or resume"), binding("C", "create child"), binding("E", "edit bean"), editorKey, openKey, subtreeKey, parentJumpKey, unfoldKey, collapseKey, filterKey, tagKey, previewKey, statusKey, typeKey, priorityKey, parentKey, blockingKey, copyKey, archiveKey, archivesKey, binding("1", "tree"), binding("2", "backlog"), binding("3", "board"), helpKey, undoKey, duplicateKey, tagsKey, filtersKey, dependencyKey, checklistKey}
 	items := make([]choice, 0, len(actions))
 	for _, action := range actions {
 		h := action.Help()
@@ -73,6 +73,7 @@ func (a *App) jumpTo(id string) {
 	m.mode = treeMode
 	m.filter.Reset()
 	m.tagFilter = ""
+	m.filterMode = 0
 	m.focusID = ""
 	if isArchived(b) {
 		m.showArchived = true
