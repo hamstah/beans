@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beancore"
 	"github.com/hmans/beans/pkg/beangraph/model"
@@ -135,6 +136,46 @@ func TestPlanningModesAndFilters(t *testing.T) {
 	pressKeys(a, "H")
 	if a.list.current().Status != "todo" || a.list.current().Order != "" {
 		t.Fatal(a.View())
+	}
+}
+
+func TestPlanningSessionAndPreview(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	a := planningApp(t, &bean.Bean{ID: "one", Title: "Alpha"}, &bean.Bean{ID: "two", Title: "Beta", Body: strings.Repeat("long line\n\n", 40)})
+	pressKeys(a, "3", "j", "tab", "j")
+	if a.preview.viewport.YOffset == 0 || a.list.currentID() != "two" {
+		t.Fatal("focused preview must scroll without moving the card")
+	}
+	before := a.previewWidth()
+	pressKeys(a, "tab", "]", "/", "task", "enter")
+	if a.previewWidth() <= before {
+		t.Fatal("preview did not resize")
+	}
+	path, err := statePath(a.core.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.save(path); err != nil {
+		t.Fatal(err)
+	}
+	b := New(a.core, a.config)
+	if err := b.restore(path); err != nil {
+		t.Fatal(err)
+	}
+	b.Init()
+	b.Update(tea.WindowSizeMsg{Width: 132, Height: 22})
+	if b.previewWidth() != a.previewWidth() || b.list.currentID() != "two" || b.list.filter.Value() != "task" || b.list.mode != boardMode {
+		t.Fatal(b.View())
+	}
+	for _, width := range []int{132, 80, 40, 160} {
+		b.Update(tea.WindowSizeMsg{Width: width, Height: 22})
+		if v := b.View(); lipgloss.Width(v) > width || lipgloss.Height(v) != 22 {
+			t.Fatalf("size %dx%d in %dx22:\n%s", lipgloss.Width(v), lipgloss.Height(v), width, v)
+		}
+	}
+	pressKeys(b, "v")
+	if b.previewWidth() != 0 {
+		t.Fatal("preview should be hidden")
 	}
 }
 

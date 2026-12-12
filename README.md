@@ -132,6 +132,9 @@ toggles archived beans.
 In details, `Tab` switches between the description and links, including bean
 references in Markdown. `Enter` follows a link. Press `?` for all shortcuts.
 
+The TUI remembers your view, selections, filters, and preview layout per checkout
+under `$XDG_STATE_HOME/beans/tui` (default `~/.local/state/beans/tui`).
+
 ### Example Workflows
 
 **But the real power of Beans** comes from letting your coding agent manage your tasks for you.

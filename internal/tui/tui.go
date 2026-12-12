@@ -441,6 +441,13 @@ func getEditor() string {
 // Run starts the TUI application with file watching.
 func Run(core *beancore.Core, cfg *config.Config) error {
 	app := New(core, cfg)
+	path, err := statePath(core.Root())
+	if err == nil {
+		err = app.restore(path)
+	}
+	if err != nil {
+		app.report(fmt.Errorf("restoring TUI state: %w", err))
+	}
 	p := tea.NewProgram(app, tea.WithAltScreen())
 	if err := core.StartWatching(); err != nil {
 		return err
@@ -455,6 +462,11 @@ func Run(core *beancore.Core, cfg *config.Config) error {
 	}()
 	if _, err := p.Run(); err != nil {
 		return err
+	}
+	if path != "" {
+		if err := app.save(path); err != nil {
+			return fmt.Errorf("saving TUI state: %w", err)
+		}
 	}
 	return nil
 }
