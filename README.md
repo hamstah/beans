@@ -74,35 +74,58 @@ The flag takes precedence over `BEANS_PATH`, which takes precedence over the con
 
 Run `beans-tui`. Press `?` for the shortcuts available in the current view or `q` to quit.
 
+![Atlas tree showing all five bean types, child progress, blockers and a Markdown checklist in the preview](docs/beans-tree.png)
+
+**Plan a weekend ride** has one of two direct children complete (`1/2`) and blocks one other bean (`→ 1`). **Share a ride** and its children show `← blocked` because blockers apply to descendants too.
+
+If the icons appear as squares, select a [Nerd Font](https://www.nerdfonts.com/) such as JetBrainsMono Nerd Font in your terminal. Milestones use a flag, epics a lightning bolt, features a star, bugs a beetle and tasks a checklist. Narrow rows show just the icon. Widen the pane or hide the preview with `v` to make room for type names.
+
+### Create and edit
+
+To add a task under **Plan a weekend ride**, highlight the epic and press `C`. Type a title, press `Enter` for an optional description, then press `Ctrl+T` to create it in **Todo**. You can skip the other fields.
+
+| Action | Keys |
+| --- | --- |
+| Start a bean | `c` to create or resume a draft, `C` to create a child, `D` to start from a copy |
+| Choose a parent | `Alt+P` toggles the highlighted bean as parent during creation. `Ctrl+P` searches for a parent. |
+| Edit | `E` opens the form, `e` opens your external editor |
+| Fill in the form | `Tab` / `Shift+Tab` move between fields, `←` / `→` change options, `Tab` completes a tag, `Ctrl+E` opens the description in your editor |
+| Save | `Ctrl+S` saves with the selected status. When creating, `Ctrl+T` forces Todo and `Ctrl+N` saves and starts another with the same metadata. |
+| Leave a new bean unfinished | `Esc` keeps the draft in memory, `Ctrl+D` discards it |
+
+<a href="docs/beans-edit.png"><img src="docs/beans-edit.png" width="49%" alt="Edit Bean form with the weekend ride checklist in Markdown"></a>
+<a href="docs/beans-blocking.png"><img src="docs/beans-blocking.png" width="49%" alt="Blocking picker showing that Plan a weekend ride blocks Share a ride"></a>
+
+### Navigate and filter
+
 | Action | Keys |
 | --- | --- |
 | Switch to tree, backlog or board | `1`, `2`, `3` |
-| Navigate or reorder | `j` / `k` to move, `J` / `K` to reorder |
+| Navigate or reorder | `j` / `k` or `↓` / `↑` to move, `gg` / `G` for first / last, `J` / `K` to reorder |
 | Navigate the tree | `h` / `←` to collapse or go to the parent, `l` / `→` to expand or enter a branch |
 | Fold branches in tree or backlog | `z` toggles a branch, `zM` collapses all, `zR` expands all |
 | Find and focus | `Ctrl+P` jumps to a bean, `:` searches commands, `-` jumps to the parent, `f` toggles subtree focus |
 | Switch columns in backlog or board | `h` / `l` to navigate, `H` / `L` to move a bean (root beans only in backlog) |
 | Filter by title, ID, type, status or tag | `/` to search, `g` then `t` to pick a tag, `Esc` to clear |
-| Create or edit | `c` to create, `E` to edit, `Ctrl+S` to save, `e` for your external editor |
-| Quick create | `Enter` moves from title to description. `Alt+P` toggles the highlighted bean as parent. `Ctrl+T` creates in Todo regardless of the selected status. |
-| Create related tasks | `C` starts a child. `Ctrl+N` saves and starts another with the same metadata. |
-| Fill in a form | `Ctrl+P` searches parents, `Tab` completes a tag, `Ctrl+E` opens the description in your editor. |
-| Resume a draft | `Esc` keeps a new bean in memory for `c` to resume. `Ctrl+D` discards it. |
+| Reuse filters | `F` opens **Ready to work**, **Blocked** and **Recently updated (7 days)**, or saves your current search, tag and preset together |
 | Control the preview | `v` to toggle, `[` / `]` to resize, `Tab` to focus for scrolling |
 | Follow relationships and Markdown references | `Enter` to open details, `Tab` to switch to links, `Enter` to follow |
-| Manage dependencies | `b` to choose which beans the current bean blocks, `Space` to toggle, `Enter` to apply |
-| Plan work | `D` opens a copy, `u` undoes the last change, `F` opens saved filters |
-| Bulk changes | Mark beans with `Space`, then `T` to add or remove tags (`+maps, -old`) or `p` to set their parent |
-| Inspect work | `d` opens the dependency tree, `x` toggles a Markdown checklist item |
-| Archive completed or scrapped beans | `Space` to mark, `a` to review and confirm, `A` to toggle archived beans |
-| Archive all matching completed beans | `Ctrl+A`, then confirm |
 
 Search opens matching branches temporarily. Clear the filter to restore your folds or reorder beans. The TUI saves the view, selections, filters and preview layout per checkout under `$XDG_STATE_HOME/beans/tui` (default `~/.local/state/beans/tui`).
 
-In compact rows, `⚑` marks a milestone, `◆` an epic, `✦` a feature, `✕` a bug and `□` a task. `2/3` means two of three direct children are complete. `← blocked` includes inherited blockers; `→ 2` means this bean blocks two others.
+### Plan and update work
 
-<a href="docs/beans-edit.png"><img src="docs/beans-edit.png" width="49%" alt="Edit Bean form with the weekend ride checklist in Markdown"></a>
-<a href="docs/beans-blocking.png"><img src="docs/beans-blocking.png" width="49%" alt="Blocking picker showing that Plan a weekend ride blocks Share a ride"></a>
+Press `Space` to mark several beans before changing their properties together. For example, mark the map tasks, press `T` and enter `+maps, -old` to add one tag and remove another without replacing the rest.
+
+| Action | Keys |
+| --- | --- |
+| Update properties | `s` for status, `t` for type, `P` for priority, `p` for parent, `T` for tags |
+| Copy the ID | `y` |
+| Undo the last change | `u` |
+| Manage dependencies | `b` to choose which beans the current bean blocks, `Space` to toggle, `Enter` to apply |
+| Inspect work | `d` opens the dependency tree, `x` toggles a Markdown checklist item |
+| Archive completed or scrapped beans | `Space` to mark, `a` to review and confirm, `A` to toggle archived beans |
+| Archive all matching completed beans | `Ctrl+A`, then confirm |
 
 ## Web UI
 
