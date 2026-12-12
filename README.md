@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/github/license/hamstah/beans)](LICENSE)
 [![Go version](https://img.shields.io/github/go-mod/go-version/hamstah/beans)](go.mod)
-[![Tests](https://github.com/hamstah/beans/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/hamstah/beans/actions/workflows/test.yml)
+[![Tests](https://github.com/hamstah/beans/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/hamstah/beans/actions/workflows/test.yml)
 
 **Beans is an issue tracker that lives in your repository.** Each issue (a *bean*) is a Markdown file with YAML front matter in `.beans/`. Plan work in the terminal or browser, update it from the CLI, and review changes alongside the code in Git. No hosted service or coding agent is required.
 
@@ -12,7 +12,7 @@ This is [hamstah/beans](https://github.com/hamstah/beans), a fork of Hendrik Man
 
 [Watch the 36-second demo (MP4)][demo] · [Install](#installation) · [Quick start](#quick-start) · [Terminal shortcuts](#terminal-ui) · [Web UI](#web-ui) · [Agent setup](#coding-agents) · [Build from source](#building-from-source)
 
-[demo]: https://raw.githubusercontent.com/hamstah/beans/main/docs/beans-demo.mp4
+[demo]: https://raw.githubusercontent.com/hamstah/beans/master/docs/beans-demo.mp4
 
 ## Installation
 
@@ -132,7 +132,7 @@ Copy [beans-prime.ts](.opencode/plugin/beans-prime.ts) to your project’s `.ope
 
 ## Upgrading
 
-Commit your project’s beans before upgrading. Review [changes on main](https://github.com/hamstah/beans/commits/main/), then run `git pull --ff-only` and `mise run install` in the Beans checkout. Use the same `BINDIR` as before if you changed it.
+Commit your project’s beans before upgrading. Review [changes on master](https://github.com/hamstah/beans/commits/master/), then run `git pull --ff-only` and `mise run install` in the Beans checkout. Use the same `BINDIR` as before if you changed it.
 
 ## Building from source
 
