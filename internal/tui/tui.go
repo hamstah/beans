@@ -355,9 +355,12 @@ func (a *App) collectTagsWithCounts() []tagWithCount {
 	return tags
 }
 
+// The view heading and shortcut footer sit outside every bordered panel.
+func (a *App) panelHeight() int { return a.height - 2 }
+
 func (a *App) planningView() string {
 	w := a.previewWidth()
-	content := a.list.view(a.width-w, a.height-1)
+	header, content := a.list.view(a.width-w, a.panelHeight())
 	if w > 0 {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, content, a.preview.View())
 	}
@@ -378,7 +381,7 @@ func (a *App) planningView() string {
 			footer = lipgloss.NewStyle().Foreground(ui.ColorWarning).Render(s)
 		}
 	}
-	return content + "\n" + ansi.Truncate(footer, a.width, "…")
+	return header + "\n" + content + "\n" + ansi.Truncate(footer, a.width, "…")
 }
 
 func (a *App) View() string {

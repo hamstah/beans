@@ -73,10 +73,10 @@ func (a *App) syncPreview() {
 	}
 	b := a.list.current()
 	old := &a.preview
-	if old.bean == b && old.viewport.Width == w-4 && old.viewport.Height == a.height-3 {
+	if old.bean == b && old.viewport.Width == w-4 && old.viewport.Height == a.panelHeight()-2 {
 		return
 	}
-	next := newPreviewModel(b, w, a.height-1)
+	next := newPreviewModel(b, w, a.panelHeight())
 	if old.bean != nil && b != nil && old.bean.ID == b.ID {
 		next.focused = old.focused
 		next.viewport.SetYOffset(old.viewport.YOffset)

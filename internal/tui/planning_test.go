@@ -139,6 +139,21 @@ func TestPlanningModesAndFilters(t *testing.T) {
 	}
 }
 
+func TestPlanningPanelsAlign(t *testing.T) {
+	a := planningApp(t, &bean.Bean{ID: "one", Title: "Alpha", Body: strings.Repeat("long line\n\n", 40)})
+	for _, height := range []int{24, 11} {
+		a.Update(tea.WindowSizeMsg{Width: 140, Height: height})
+		for i, key := range []string{"1", "2", "3"} {
+			pressKeys(a, key)
+			lines := strings.Split(a.View(), "\n")
+			panels := i + 2 // lanes plus preview
+			if len(lines) != height || strings.Count(lines[1], "╭") != panels || strings.Count(lines[height-2], "╰") != panels {
+				t.Fatalf("misaligned panels at height %d:\n%s", height, a.View())
+			}
+		}
+	}
+}
+
 func TestPlanningSessionAndPreview(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	a := planningApp(t, &bean.Bean{ID: "one", Title: "Alpha"}, &bean.Bean{ID: "two", Title: "Beta", Body: strings.Repeat("long line\n\n", 40)})

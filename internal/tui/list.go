@@ -269,14 +269,14 @@ func (m *listModel) navigate(key string, height int) {
 }
 
 func (m *listModel) pageSize(height int) int {
-	rows := max(1, height-4)
+	rows := max(1, height-3) // two borders and the lane title
 	if m.mode == boardMode {
 		return max(1, rows/2)
 	}
 	return rows
 }
 
-func (m *listModel) view(width, height int) string {
+func (m *listModel) view(width, height int) (string, string) {
 	header := fmt.Sprintf("%d %s", m.mode+1, modeNames[m.mode])
 	if m.showArchived {
 		header += " + archive"
@@ -291,7 +291,7 @@ func (m *listModel) view(width, height int) string {
 	}
 	if len(m.lanes) > 1 && width/len(m.lanes) < 23 {
 		header += fmt.Sprintf("  ‹ %d/%d ›", m.column+1, len(m.lanes))
-		return listTitleStyle.Render(ansi.Truncate(header, width, "…")) + "\n" + m.renderLane(m.column, width, height-1)
+		return listTitleStyle.Render(ansi.Truncate(header, width, "…")), m.renderLane(m.column, width, height)
 	}
 	parts := make([]string, 0, len(m.lanes))
 	for i := range m.lanes {
@@ -299,9 +299,9 @@ func (m *listModel) view(width, height int) string {
 		if i == len(m.lanes)-1 {
 			w = width - i*w
 		}
-		parts = append(parts, m.renderLane(i, w, height-1))
+		parts = append(parts, m.renderLane(i, w, height))
 	}
-	return listTitleStyle.Render(ansi.Truncate(header, width, "…")) + "\n" + lipgloss.JoinHorizontal(lipgloss.Top, parts...)
+	return listTitleStyle.Render(ansi.Truncate(header, width, "…")), lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 }
 
 func (m *listModel) renderLane(i, width, height int) string {
@@ -324,7 +324,7 @@ func (m *listModel) renderLane(i, width, height int) string {
 	if len(l.rows) == 0 {
 		content.WriteString("\n" + ui.Muted.Render(ansi.Truncate(" No beans", inner, "…")))
 	}
-	page := m.pageSize(height + 1)
+	page := m.pageSize(height)
 	start := max(0, min(l.cursor-page/2, len(l.rows)-page))
 	cols := ui.CalculateResponsiveColumns(inner, l.hasTags)
 	for j := start; j < min(len(l.rows), start+page); j++ {

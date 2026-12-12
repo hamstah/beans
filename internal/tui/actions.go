@@ -24,7 +24,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		case "t":
 			return func() tea.Msg { return openTagPickerMsg{} }
 		case "g":
-			m.navigate("home", a.height-1)
+			m.navigate("home", a.panelHeight())
 		}
 		return nil
 	}
@@ -186,7 +186,7 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 			a.preview.viewport, cmd = a.preview.viewport.Update(msg)
 			return cmd
 		}
-		m.navigate(key, a.height-1)
+		m.navigate(key, a.panelHeight())
 	}
 	return nil
 }
