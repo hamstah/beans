@@ -11,8 +11,8 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beancore"
 	"github.com/hmans/beans/pkg/beangraph"
@@ -25,12 +25,7 @@ type viewState int
 const (
 	viewList viewState = iota
 	viewDetail
-	viewTagPicker
-	viewParentPicker
-	viewStatusPicker
-	viewTypePicker
-	viewBlockingPicker
-	viewPriorityPicker
+	viewPicker
 	viewForm
 	viewHelpOverlay
 	viewArchive
@@ -61,13 +56,9 @@ type App struct {
 	list                 listModel
 	detail               detailModel
 	preview              previewModel
-	tagPicker            tagPickerModel
-	parentPicker         parentPickerModel
-	statusPicker         statusPickerModel
-	typePicker           typePickerModel
-	blockingPicker       blockingPickerModel
-	priorityPicker       priorityPickerModel
-	form                 beanForm
+	picker               choicePicker
+	form                 *beanForm
+	archive              *huh.Confirm
 	helpOverlay          helpOverlayModel
 	archiveIDs           []string
 	history              []detailModel
@@ -129,18 +120,8 @@ func (a *App) typing() bool {
 		return a.list.filter.Focused()
 	case viewDetail:
 		return a.detail.linksActive && a.detail.linkList.FilterState() == list.Filtering
-	case viewTagPicker:
-		return a.tagPicker.list.FilterState() == list.Filtering
-	case viewParentPicker:
-		return a.parentPicker.list.FilterState() == list.Filtering
-	case viewStatusPicker:
-		return a.statusPicker.list.FilterState() == list.Filtering
-	case viewTypePicker:
-		return a.typePicker.list.FilterState() == list.Filtering
-	case viewPriorityPicker:
-		return a.priorityPicker.list.FilterState() == list.Filtering
-	case viewBlockingPicker:
-		return a.blockingPicker.list.FilterState() == list.Filtering
+	case viewPicker:
+		return a.picker.field.GetFiltering()
 	case viewForm:
 		return true
 	}
@@ -171,13 +152,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if a.state == viewArchive {
-			switch key {
-			case "y", "Y":
-				a.confirmArchive()
-			case "esc", "n", "N", "q":
-				a.state = a.previousState
-				a.archiveIDs = nil
-			}
+			a.updateArchive(msg)
 			return a, nil
 		}
 		if !a.typing() {
@@ -214,9 +189,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.notify("No tags")
 			return a, nil
 		}
-		a.tagPicker = newTagPickerModel(tags, a.width, a.height)
-		a.state = viewTagPicker
-		return a, a.tagPicker.Init()
+		return a, a.pickOne("Filter by tag", "", a.list.tagFilter, tagOptions(tags), func(tag string) tea.Msg {
+			return tagSelectedMsg{tag}
+		})
 	case tagSelectedMsg:
 		a.state = viewList
 		a.list.tagFilter = msg.tag
@@ -230,26 +205,31 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return a, nil
 			}
 		}
-		a.previousState, a.state = a.state, viewParentPicker
-		a.parentPicker = newParentPickerModel(msg.beanIDs, msg.beanTitle, msg.beanTypes, msg.currentParent, a.resolver, a.config, a.width, a.height)
-		return a, a.parentPicker.Init()
+		all, err := a.resolver.Beans(context.Background(), nil)
+		if err != nil {
+			a.report(err)
+			return a, nil
+		}
+		options := parentOptions(all, a.config, msg.beanIDs, msg.beanTypes)
+		return a, a.pickOne("Parent", msg.beanTitle, msg.currentParent, options, func(id string) tea.Msg {
+			return parentSelectedMsg{msg.beanIDs, id}
+		})
 	case openStatusPickerMsg:
-		a.previousState, a.state = a.state, viewStatusPicker
-		a.statusPicker = newStatusPickerModel(msg.beanIDs, msg.beanTitle, msg.currentStatus, a.config, a.width, a.height)
-		return a, a.statusPicker.Init()
+		return a, a.pickOne("Status", msg.beanTitle, msg.currentStatus, statusOptions(), func(status string) tea.Msg {
+			return statusSelectedMsg{msg.beanIDs, status}
+		})
 	case openTypePickerMsg:
-		a.previousState, a.state = a.state, viewTypePicker
-		a.typePicker = newTypePickerModel(msg.beanIDs, msg.beanTitle, msg.currentType, a.config, a.width, a.height)
-		return a, a.typePicker.Init()
+		return a, a.pickOne("Type", msg.beanTitle, msg.currentType, typeOptions(), func(kind string) tea.Msg {
+			return typeSelectedMsg{msg.beanIDs, kind}
+		})
 	case openPriorityPickerMsg:
-		a.previousState, a.state = a.state, viewPriorityPicker
-		a.priorityPicker = newPriorityPickerModel(msg.beanIDs, msg.beanTitle, msg.currentPriority, a.config, a.width, a.height)
-		return a, a.priorityPicker.Init()
+		return a, a.pickOne("Priority", msg.beanTitle, msg.currentPriority, priorityOptions(), func(priority string) tea.Msg {
+			return prioritySelectedMsg{msg.beanIDs, priority}
+		})
 	case openBlockingPickerMsg:
-		a.previousState, a.state = a.state, viewBlockingPicker
-		a.blockingPicker = newBlockingPickerModel(msg.beanID, msg.beanTitle, msg.currentBlocking, a.resolver, a.config, a.width, a.height)
-		return a, a.blockingPicker.Init()
-	case closeParentPickerMsg, closeStatusPickerMsg, closeTypePickerMsg, closePriorityPickerMsg, closeBlockingPickerMsg, closeFormMsg, closeHelpMsg:
+		return a, a.pickBlocking(msg)
+	case closeFormMsg, closeHelpMsg:
+		a.form = nil
 		a.state = a.previousState
 		if a.state == viewDetail {
 			a.refresh(a.list.currentID())
@@ -271,11 +251,15 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.apply([]string{msg.beanID}, model.UpdateBeanInput{AddBlocking: msg.toAdd, RemoveBlocking: msg.toRemove})
 		return a, nil
 	case saveFormMsg:
-		b, err := a.form.save(a.resolver)
+		if a.state != viewForm {
+			return a, nil
+		}
+		b, err := a.form.save(a.resolver, msg)
 		if err != nil {
 			a.form.err = err
 			return a, nil
 		}
+		a.form = nil
 		a.state = a.previousState
 		a.refresh(b.ID)
 		if a.state == viewList && a.list.currentID() != b.ID {
@@ -319,20 +303,14 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case viewDetail:
 		a.detail, cmd = a.detail.Update(msg)
-	case viewTagPicker:
-		a.tagPicker, cmd = a.tagPicker.Update(msg)
-	case viewParentPicker:
-		a.parentPicker, cmd = a.parentPicker.Update(msg)
-	case viewStatusPicker:
-		a.statusPicker, cmd = a.statusPicker.Update(msg)
-	case viewTypePicker:
-		a.typePicker, cmd = a.typePicker.Update(msg)
-	case viewPriorityPicker:
-		a.priorityPicker, cmd = a.priorityPicker.Update(msg)
-	case viewBlockingPicker:
-		a.blockingPicker, cmd = a.blockingPicker.Update(msg)
+	case viewPicker:
+		return a.updatePicker(msg)
 	case viewForm:
-		a.form, cmd = a.form.Update(msg)
+		if k, ok := msg.(tea.KeyMsg); ok && key.Matches(k, highlightedParentKey) && a.form.id == "" {
+			a.form.toggleParent(a.core)
+			return a, nil
+		}
+		cmd = a.form.Update(msg)
 	case viewHelpOverlay:
 		a.helpOverlay, cmd = a.helpOverlay.Update(msg)
 	}
@@ -377,8 +355,6 @@ func (a *App) View() string {
 		return a.planningView()
 	case viewDetail:
 		return a.detail.View()
-	case viewTagPicker:
-		return a.tagPicker.View()
 	}
 	var bg string
 	if a.previousState == viewDetail {
@@ -387,27 +363,14 @@ func (a *App) View() string {
 		bg = a.planningView()
 	}
 	switch a.state {
-	case viewParentPicker:
-		return a.parentPicker.ModalView(bg, a.width, a.height)
-	case viewStatusPicker:
-		return a.statusPicker.ModalView(bg, a.width, a.height)
-	case viewTypePicker:
-		return a.typePicker.ModalView(bg, a.width, a.height)
-	case viewPriorityPicker:
-		return a.priorityPicker.ModalView(bg, a.width, a.height)
-	case viewBlockingPicker:
-		return a.blockingPicker.ModalView(bg, a.width, a.height)
+	case viewPicker:
+		return a.picker.view(bg, a.width, a.height)
 	case viewForm:
 		return a.form.ModalView(bg, a.width, a.height)
 	case viewHelpOverlay:
 		return a.helpOverlay.ModalView(bg, a.width, a.height)
 	case viewArchive:
-		target := fmt.Sprintf("%d beans", len(a.archiveIDs))
-		if len(a.archiveIDs) == 1 {
-			target = a.archiveIDs[0]
-		}
-		prompt := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.ColorWarning).Padding(0, 1).MaxWidth(a.width).Render("Archive " + target + "?\n" + helpStyle.Render("y confirm · n/esc cancel"))
-		return overlayModal(bg, prompt, a.width, a.height)
+		return a.archiveView(bg)
 	}
 	return bg
 }

@@ -3,66 +3,46 @@ package tui
 import (
 	"strings"
 
+	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/hmans/beans/internal/ui"
+	"github.com/charmbracelet/x/ansi"
 )
 
-// pickerModalConfig holds configuration for rendering a picker modal
-type pickerModalConfig struct {
-	Title       string // e.g., "Select Status"
-	BeanTitle   string // the bean's title
-	BeanID      string // the bean's ID
-	ListContent string // the rendered list
-	Description string // optional description shown below list
-	Width       int    // screen width
-	WidthPct    int    // modal width percentage (default 50)
-	MaxWidth    int    // max modal width (default 60)
+func formTheme() *huh.Theme {
+	t := huh.ThemeBase()
+	t.FieldSeparator = lipgloss.NewStyle().SetString("\n")
+	t.Focused.Base = t.Focused.Base.BorderForeground(accent)
+	t.Focused.Title = listTitleStyle
+	t.Focused.SelectSelector = listTitleStyle.SetString("❯ ")
+	t.Focused.MultiSelectSelector = t.Focused.SelectSelector
+	t.Focused.SelectedOption = listTitleStyle
+	t.Focused.SelectedPrefix = listTitleStyle.SetString("✓ ")
+	t.Focused.UnselectedPrefix = helpStyle.SetString("· ")
+	t.Focused.PrevIndicator = t.Focused.PrevIndicator.Foreground(accent)
+	t.Focused.NextIndicator = t.Focused.NextIndicator.Foreground(accent)
+	t.Focused.FocusedButton = t.Focused.FocusedButton.Foreground(contrast).Background(accent)
+	t.Focused.BlurredButton = t.Focused.BlurredButton.Foreground(ink).Background(selection)
+	t.Focused.TextInput.Cursor = listTitleStyle
+	t.Focused.TextInput.Prompt = listTitleStyle
+	t.Focused.TextInput.Placeholder = helpStyle
+	t.Blurred.Title = helpStyle
+	t.Blurred.TextInput.Placeholder = helpStyle
+	t.Blurred.TextInput.Prompt = helpStyle
+	return t
 }
 
-// renderPickerModal renders a standard picker modal with consistent styling
-func renderPickerModal(cfg pickerModalConfig) string {
-	// Default values
-	widthPct := cfg.WidthPct
-	if widthPct == 0 {
-		widthPct = 50
-	}
-	maxWidth := cfg.MaxWidth
-	if maxWidth == 0 {
-		maxWidth = 60
-	}
+// Reserve the frame, heading and shortcut line outside Huh's viewport.
+func formSize(width, height int) (int, int) {
+	return max(12, min(width-6, 74)), max(1, min(height-4, 22))
+}
 
-	modalWidth := max(40, min(maxWidth, cfg.Width*widthPct/100))
-
-	// Header with bean title (truncated if needed)
-	titleWidth := modalWidth - 4
-	beanTitle := cfg.BeanTitle
-	if len(beanTitle) > titleWidth {
-		beanTitle = beanTitle[:titleWidth-3] + "..."
-	}
-	header := lipgloss.NewStyle().Bold(true).Render(beanTitle)
-
-	// Subtitle with bean ID
-	subtitle := ui.Muted.Render(cfg.BeanID)
-
-	// Help footer
-	help := shortHelp(modalWidth-2, pickerHints)
-
-	// Border style
-	border := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(ui.ColorPrimary).
-		Padding(0, 1).
-		Width(modalWidth)
-
-	// Assemble content
-	var content string
-	if cfg.Description != "" {
-		content = header + "\n" + subtitle + "\n\n" + cfg.ListContent + "\n\n" + cfg.Description + "\n\n" + help
-	} else {
-		content = header + "\n" + subtitle + "\n\n" + cfg.ListContent + "\n\n" + help
-	}
-
-	return border.Render(content)
+func formModal(bg, heading, content, footer string, w, width, height int) string {
+	_, h := formSize(width, height)
+	content = lipgloss.NewStyle().MaxWidth(w).MaxHeight(h).Render(content)
+	modal := panelFrame(true).Padding(0, 1).Width(w + 2).Render(
+		ansi.Truncate(detailLine(heading), w, "…") + "\n" + content + "\n" + ansi.Truncate(footer, w, "…"),
+	)
+	return overlayModal(bg, modal, width, height)
 }
 
 // overlayModal places a modal on top of a background view

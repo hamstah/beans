@@ -53,14 +53,103 @@ func pressKeys(a *App, keys ...string) {
 			msg.Type = tea.KeyCtrlA
 		case "ctrl+s":
 			msg.Type = tea.KeyCtrlS
+		case "ctrl+t":
+			msg.Type = tea.KeyCtrlT
+		case "alt+p":
+			msg.Alt, msg.Runes = true, []rune{'p'}
 		case " ":
 			msg.Type = tea.KeySpace
 		}
 		_, cmd := a.Update(msg)
 		// Only consume action messages, not asynchronous input blink timers.
-		if cmd != nil && (key == "ctrl+s" || key == "enter" || key == "esc") {
+		if cmd != nil && (key == "ctrl+s" || key == "ctrl+t" || (key == "enter" && a.state != viewForm) || key == "esc") {
 			a.Update(cmd())
 		}
+	}
+}
+
+func TestPickerActions(t *testing.T) {
+	a := planningApp(t,
+		&bean.Bean{ID: "one", Title: "One", Priority: "normal", Tags: []string{"quick"}},
+		&bean.Bean{ID: "plan", Title: "Plan", Type: "epic", Tags: []string{"docs"}},
+	)
+	ids := []string{"one"}
+	a.Update(openStatusPickerMsg{ids, "One", "todo"})
+	pressKeys(a, "j", "esc")
+	if b, err := a.core.Get("one"); err != nil || b.Status != "todo" || a.state != viewList {
+		t.Fatalf("cancel changed status: %+v, %v", b, err)
+	}
+	a.Update(openStatusPickerMsg{ids, "One", "todo"})
+	pressKeys(a, "j", "enter")
+	a.Update(openTypePickerMsg{ids, "One", "task"})
+	pressKeys(a, "k", "enter")
+	a.Update(openPriorityPickerMsg{ids, "One", "normal"})
+	pressKeys(a, "k", "enter")
+	a.Update(openParentPickerMsg{ids, "One", []string{"feature"}, ""})
+	pressKeys(a, "j", "enter")
+	b, err := a.core.Get("one")
+	if err != nil || b.Status != "draft" || b.Type != "feature" || b.Priority != "high" || b.Parent != "plan" {
+		t.Fatalf("unexpected result: %+v, %v\n%s", b, err, a.View())
+	}
+	a.Update(openTagPickerMsg{})
+	pressKeys(a, "/", "q", "enter", "enter")
+	rows := a.list.lanes[0].rows
+	if a.list.tagFilter != "quick" || len(rows) != 2 || rows[0].Matched || !rows[1].Matched || rows[1].Bean.ID != "one" {
+		t.Fatalf("tag search did not apply: %s", a.View())
+	}
+}
+
+func TestStatusPickerShowsChoicesBeforeCurrent(t *testing.T) {
+	a := planningApp(t, &bean.Bean{ID: "one", Title: "One", Status: "completed"})
+	a.Update(openStatusPickerMsg{[]string{"one"}, "One", "completed"})
+	for _, size := range []tea.WindowSizeMsg{{Width: 40, Height: 11}, {Width: 87, Height: 26}} {
+		a.Update(size)
+		if view := stripAnsi(a.View()); !strings.Contains(view, "❯ completed") || (size.Width == 87 && !strings.Contains(view, "todo —")) {
+			t.Fatalf("missing current status or hidden options at %v:\n%s", size, view)
+		}
+	}
+	pressKeys(a, "/", "missing", "enter")
+	if !a.typing() {
+		t.Fatal("empty search must not accept a different option")
+	}
+	pressKeys(a, "esc", "esc")
+	if a.state != viewList {
+		t.Fatal("Esc should clear search, then dismiss the picker")
+	}
+}
+
+func TestBlockingPickerFilterAndCancel(t *testing.T) {
+	a := planningApp(t,
+		&bean.Bean{ID: "task", Title: "Task", Blocking: []string{"old"}},
+		&bean.Bean{ID: "old", Title: "Old"},
+		&bean.Bean{ID: "new", Title: "New"},
+	)
+	open := openBlockingPickerMsg{"task", "Task", []string{"old"}}
+	a.Update(open)
+	pressKeys(a, " ", "esc")
+	if b, err := a.core.Get("task"); err != nil || len(b.Blocking) != 1 || b.Blocking[0] != "old" {
+		t.Fatalf("cancellation lost existing links: %+v, %v", b, err)
+	}
+	a.Update(open)
+	pressKeys(a, " ", "/", "zzzz")
+	a.Update(tea.KeyMsg{Type: tea.KeyDown})
+	pressKeys(a, "esc", "/", "new", "enter", " ", "enter")
+	if b, err := a.core.Get("task"); err != nil || len(b.Blocking) != 1 || b.Blocking[0] != "new" {
+		t.Fatalf("incorrect blocking changes: %+v, %v\n%s", b, err, a.View())
+	}
+}
+
+func TestArchiveDefaultsToCancel(t *testing.T) {
+	a := planningApp(t, &bean.Bean{ID: "done", Title: "Done", Status: "completed"})
+	pressKeys(a, "a", "enter")
+	if a.core.IsArchived("done") || a.state != viewList {
+		t.Fatal("Enter should default to cancel")
+	}
+	pressKeys(a, "a")
+	a.Update(tea.KeyMsg{Type: tea.KeyLeft})
+	pressKeys(a, "enter")
+	if !a.core.IsArchived("done") {
+		t.Fatal("selecting Archive and pressing Enter should archive")
 	}
 }
 
@@ -347,6 +436,76 @@ func TestPlanningSessionAndPreview(t *testing.T) {
 	pressKeys(b, "v")
 	if b.previewWidth() != 0 {
 		t.Fatal("preview should be hidden")
+	}
+}
+
+func TestQuickCreate(t *testing.T) {
+	for _, tt := range []struct{ key, status string }{{"ctrl+t", "todo"}, {"ctrl+s", "draft"}} {
+		t.Run(tt.key, func(t *testing.T) {
+			a := planningApp(t, &bean.Bean{ID: "plan", Title: "Project", Type: "epic"})
+			a.config.Beans.DefaultStatus = "draft"
+			pressKeys(a, "c", "Publish", "enter", "First", "alt+p", "enter", "Second")
+			if !strings.Contains(stripAnsi(a.form.ModalView("", a.width, a.height)), "plan") {
+				t.Fatalf("parent not visible:\n%s", a.View())
+			}
+			pressKeys(a, tt.key)
+			if a.state != viewList || len(a.list.all) != 2 {
+				t.Fatal(a.View())
+			}
+			for _, b := range a.list.all {
+				if b.ID != "plan" && (b.Title != "Publish" || b.Body != "First\nSecond" || b.Parent != "plan" || b.Status != tt.status) {
+					t.Fatalf("quick create lost input or status: %+v", b)
+				}
+			}
+		})
+	}
+}
+
+func TestQuickCreateRetryAndParent(t *testing.T) {
+	a := planningApp(t, &bean.Bean{ID: "plan", Title: "Project", Type: "epic"})
+	pressKeys(a, "c", "alt+p", "alt+p", "tab", "tab", "tab", "right", "ctrl+t")
+	if a.state != viewForm || a.form.err == nil || a.form.parent != "" || a.form.status != "draft" {
+		t.Fatalf("failed Todo submission should retain the draft and parent toggle:\n%s", a.View())
+	}
+	pressKeys(a, "esc", "c", "Task", "ctrl+t")
+	b := a.list.current()
+	if b == nil || b.Title != "Task" || b.Status != "todo" {
+		t.Fatalf("title-only create failed:\n%s", a.View())
+	}
+	pressKeys(a, "c", "Another", "alt+p")
+	if a.form.err == nil || a.form.parent != "" || !strings.Contains(a.View(), "not task") {
+		t.Fatalf("incompatible parent should be rejected:\n%s", a.View())
+	}
+	pressKeys(a, "esc", "E", "ctrl+t")
+	if a.state != viewForm || len(a.list.all) != 2 {
+		t.Fatal("the create shortcut submitted an edit")
+	}
+}
+
+func TestQuickCreateLayout(t *testing.T) {
+	a := planningApp(t)
+	pressKeys(a, "c", "Create", "enter", "alt+p")
+	if a.form.err == nil || a.form.parent != "" {
+		t.Fatal("an empty list must not assign a parent")
+	}
+	pressKeys(a, "Some notes")
+	for _, size := range []tea.WindowSizeMsg{{Width: 100, Height: 24}, {Width: 55, Height: 24}, {Width: 40, Height: 10}, {Width: 80, Height: 20}} {
+		a.Update(size)
+		view := stripAnsi(a.form.ModalView("", size.Width, size.Height))
+		if lipgloss.Width(view) > size.Width || lipgloss.Height(view) > size.Height || !strings.Contains(view, "Some notes") {
+			t.Fatalf("lost description at %v:\n%s", size, view)
+		}
+		if size.Width == 40 {
+			continue
+		}
+		title, kind := strings.Index(view, "Title"), strings.Index(view, "Type")
+		if title < 0 || kind <= title || !strings.Contains(view, "Tags") || strings.Contains(view[title:kind], "\n") != (size.Width == 55) {
+			t.Fatalf("wrong layout at %v:\n%s", size, view)
+		}
+	}
+	pressKeys(a, " here", "ctrl+t")
+	if b := a.list.current(); b == nil || b.Body != "Some notes here" {
+		t.Fatalf("resize lost focus: %+v", b)
 	}
 }
 

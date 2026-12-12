@@ -199,6 +199,8 @@ func (a *App) openForm(b *bean.Bean) tea.Cmd {
 			return nil
 		}
 		f.etag = etag
+	} else if current := a.list.current(); current != nil && !isArchived(current) {
+		f.highlightedID = current.ID
 	}
 	a.form = f
 	a.previousState, a.state = a.state, viewForm
@@ -257,8 +259,7 @@ func (a *App) requestArchive(targets []*bean.Bean) {
 		}
 		ids = append(ids, b.ID)
 	}
-	a.archiveIDs = ids
-	a.previousState, a.state = a.state, viewArchive
+	a.openArchive(ids)
 }
 
 func (a *App) confirmArchive() {

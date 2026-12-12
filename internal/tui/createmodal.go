@@ -6,10 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/huh"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/hmans/beans/internal/ui"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beancore"
@@ -18,191 +17,209 @@ import (
 	"github.com/hmans/beans/pkg/config"
 )
 
-type saveFormMsg struct{}
+type saveFormMsg struct{ todo bool }
 type closeFormMsg struct{}
 
-const (
-	formTitle = iota
-	formType
-	formStatus
-	formPriority
-	formParent
-	formTags
-	formBody
-)
-
-var formLabels = [...]string{"Title", "Type", "Status", "Priority", "Parent", "Tags", "Body"}
-
-type formField struct {
-	input   *textinput.Model
-	options []string
-	choice  string
-}
-
-func formInput(value, placeholder string) formField {
-	input := textinput.New()
-	input.Prompt = ""
-	input.Placeholder = placeholder
-	input.PlaceholderStyle = ui.Muted
-	input.SetValue(value)
-	return formField{input: &input}
-}
-
 type beanForm struct {
-	id, etag    string
-	fields      [formBody]formField
-	body        textarea.Model
-	initialBody string
-	bodyTooLong bool
-	initialTags string
-	focus       int
-	err         error
+	model                         *huh.Form
+	first, parentInput            *huh.Input
+	description                   *huh.Text
+	last, firstOption             huh.Field
+	writing, options              *huh.Group
+	highlightedID, previousParent string
+	width                         int
+	paged                         bool
 
-	frame      lipgloss.Style
-	width      int
-	height     int
-	labelWidth int
-	rows       int
+	id, etag, title, kind, status, priority, parent, tags, body string
+	initialBody, initialTags                                    string
+	bodyTooLong                                                 bool
+	err                                                         error
 }
 
-func newBeanForm(b *bean.Bean, cfg *config.Config, width, height int) beanForm {
-	f := beanForm{body: textarea.New()}
+func beanChoice(title string, names []string, value *string, optional bool) *huh.Select[string] {
+	options := huh.NewOptions(names...)
+	// Keep unset or legacy metadata intact when editing unrelated fields.
+	if *value != "" && !slices.Contains(names, *value) {
+		options = append(options, huh.NewOption(*value, *value))
+	}
+	if optional || *value == "" {
+		options = append(options, huh.NewOption("None", ""))
+	}
+	return huh.NewSelect[string]().Title(title).Inline(true).Options(options...).Value(value)
+}
+
+func newBeanForm(b *bean.Bean, cfg *config.Config, width, height int) *beanForm {
+	f := &beanForm{}
 	if b == nil {
 		b = &bean.Bean{Type: cfg.GetDefaultType(), Status: cfg.GetDefaultStatus(), Priority: "normal"}
 		if b.Type == "" {
 			b.Type = "task"
 		}
 	} else {
-		// Capture the original version before the watcher can replace the bean.
 		f.id, f.etag = b.ID, b.ETag()
 	}
-	f.fields[formTitle] = formInput(b.Title, "What needs to be done?")
-	f.fields[formType] = formField{options: cfg.TypeNames(), choice: b.Type}
-	f.fields[formStatus] = formField{options: cfg.StatusNames(), choice: b.Status}
-	f.fields[formPriority] = formField{options: append(cfg.PriorityNames(), ""), choice: b.Priority}
-	f.fields[formParent] = formInput(b.Parent, "Bean ID (optional)")
-	f.initialTags = strings.Join(b.Tags, ", ")
-	f.fields[formTags] = formInput(f.initialTags, "Comma-separated tags")
-	f.fields[formTitle].input.Focus()
+	f.title, f.kind, f.status, f.priority = b.Title, b.Type, b.Status, b.Priority
+	f.parent, f.tags, f.body = b.Parent, strings.Join(b.Tags, ", "), b.Body
+	f.initialTags = f.tags
+	f.first = huh.NewInput().Title("Title").Placeholder("What needs to be done?").Value(&f.title)
+	f.description = huh.NewText().Title("Body").Placeholder("Markdown (optional)").ExternalEditor(false).Value(&f.body)
+	// Capture the editor's sanitized value, not the original Markdown. A
+	// metadata-only edit must preserve tabs and even documents beyond its cap.
+	f.description.Blur()
+	f.initialBody = f.body
+	f.bodyTooLong = strings.Count(f.body, "\n") < strings.Count(b.Body, "\n")
 
-	f.body.Prompt = ""
-	f.body.ShowLineNumbers = false
-	f.body.MaxHeight = 0
-	f.body.Placeholder = "Markdown (optional)"
-	if b.Body != "" {
-		f.body.SetValue(b.Body)
-		// Bubbles expands tabs and sanitizes control characters. Don't rewrite
-		// untouched Markdown when editing metadata.
-		f.initialBody = f.body.Value()
-		// Bubbles v1 caps pasted lines even with MaxHeight disabled. Never
-		// replace a longer document with just the portion that fit.
-		f.bodyTooLong = f.body.LineCount() <= strings.Count(b.Body, "\n")
+	keys := huh.NewDefaultKeyMap()
+	keys.Select.Left.SetKeys("left", "up", "h", "k")
+	keys.Select.Right.SetKeys("right", "down", "l", "j", " ")
+	keys.Select.Filter.Unbind()
+	keys.Select.GotoBottom.Unbind()
+	keys.Text.Editor.SetEnabled(false)
+	keys.Text.Submit.SetKeys("ctrl+s")
+	kind := beanChoice("Type", cfg.TypeNames(), &f.kind, false)
+	status := beanChoice("Status", cfg.StatusNames(), &f.status, false)
+	priority := beanChoice("Priority", cfg.PriorityNames(), &f.priority, true)
+	f.parentInput = huh.NewInput().Title("Parent").Placeholder("Bean ID (optional)").Value(&f.parent)
+	tags := huh.NewInput().Title("Tags").Placeholder("Comma-separated tags").Value(&f.tags)
+	if f.id == "" {
+		f.description.Title("Description")
+		f.writing = huh.NewGroup(f.first, f.description)
+		f.options = huh.NewGroup(kind, status, priority, f.parentInput, tags)
+		f.firstOption, f.last = kind, tags
+		f.model = huh.NewForm(f.writing, f.options)
+	} else {
+		f.last = f.description
+		f.model = huh.NewForm(huh.NewGroup(f.first, kind, status, priority, f.parentInput, tags, f.description))
 	}
+	f.model.WithTheme(formTheme()).WithKeyMap(keys).WithShowHelp(false).WithShowErrors(false)
 	f.resize(width, height)
 	return f
 }
 
-func (f beanForm) Init() tea.Cmd { return textinput.Blink }
+func (f *beanForm) Init() tea.Cmd { return f.model.Init() }
 
 func (f *beanForm) resize(width, height int) {
-	f.frame = lipgloss.NewStyle()
-	if width >= 28 && height >= 8 {
-		f.frame = f.frame.Border(lipgloss.RoundedBorder()).BorderForeground(ui.ColorPrimary).Padding(0, 1)
+	w, h := formSize(width, height)
+	f.width = w
+	if f.id != "" {
+		f.description.Lines(max(3, h-13))
+		f.model.WithWidth(w).WithHeight(h)
+		return
 	}
-	f.width = max(1, min(76, width-f.frame.GetHorizontalFrameSize()))
-	f.height = max(1, min(22, height-f.frame.GetVerticalFrameSize()))
-	f.labelWidth = min(11, f.width/2)
-	f.rows = max(1, f.height-2) // heading and shortcuts
-	if f.height >= 13 {
-		f.rows -= 2 // space below heading and above shortcuts
+
+	// The writing group has three label/input lines, the options ten.
+	// Use Huh's scrolling single-group view when neither layout fits.
+	f.paged = false
+	switch {
+	case width >= 78 && h >= 10:
+		f.width = min(width-10, 98)
+		sidebar := max(26, f.width/3)
+		// Match the metadata column; longer descriptions scroll in place.
+		f.description.Lines(7)
+		f.model.WithLayout(huh.LayoutColumns(2)).WithWidth(f.width)
+		f.writing.WithWidth(f.width - sidebar)
+		f.options.WithWidth(sidebar)
+	case h >= 17:
+		f.description.Lines(h - 14)
+		f.model.WithLayout(huh.LayoutStack).WithWidth(w)
+	default:
+		f.paged = true
+		f.description.Lines(max(1, h-3))
+		f.model.WithLayout(huh.LayoutDefault).WithWidth(w)
 	}
-	for _, field := range f.fields {
-		if input := field.input; input != nil {
-			input.Width = max(1, f.width-f.labelWidth-1) // leave room for the cursor
-			// Recompute the horizontal viewport even for a cursor mid-line.
-			position := input.Position()
-			input.CursorEnd()
-			input.SetCursor(position)
-		}
-	}
-	f.body.SetWidth(max(2, f.width-f.labelWidth))
-	f.body.SetHeight(min(f.rows, max(3, f.rows-formBody)))
+	f.model.WithHeight(h)
 }
 
-func (f *beanForm) moveFocus(delta int) tea.Cmd {
-	if f.focus == formBody {
-		f.body.Blur()
-	} else if input := f.fields[f.focus].input; input != nil {
-		input.Blur()
-	}
-	f.focus = (f.focus + delta + len(formLabels)) % len(formLabels)
-	if f.focus == formBody {
-		return f.body.Focus()
-	}
-	if input := f.fields[f.focus].input; input != nil {
-		return input.Focus()
-	}
-	return nil
-}
-
-func (f beanForm) Update(msg tea.Msg) (beanForm, tea.Cmd) {
-	var cmd tea.Cmd
+func (f *beanForm) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		f.resize(msg.Width, msg.Height)
 	case tea.KeyMsg:
+		if f.id == "" && msg.Type == tea.KeyCtrlT {
+			return func() tea.Msg { return saveFormMsg{todo: true} }
+		}
+		// Use synchronous focus transitions so Tab never submits the draft.
 		switch msg.Type {
 		case tea.KeyEsc:
-			return f, func() tea.Msg { return closeFormMsg{} }
+			return func() tea.Msg { return closeFormMsg{} }
 		case tea.KeyCtrlS:
-			return f, func() tea.Msg { return saveFormMsg{} }
+			return func() tea.Msg { return saveFormMsg{} }
 		case tea.KeyShiftTab:
-			cmd = f.moveFocus(-1)
-			return f, cmd
+			if f.model.GetFocusedField() == f.first {
+				return f.wrapTo(f.last, f.next)
+			}
+			return f.prev()
 		case tea.KeyTab, tea.KeyEnter:
-			if msg.Type == tea.KeyTab || f.focus != formBody {
-				cmd = f.moveFocus(1)
-				return f, cmd
+			if msg.Type == tea.KeyTab || f.model.GetFocusedField() != f.description {
+				if f.model.GetFocusedField() == f.last {
+					return f.wrapTo(f.first, f.prev)
+				}
+				return f.next()
 			}
-		}
-		if f.focus != formBody && f.fields[f.focus].input == nil {
-			field := &f.fields[f.focus]
-			i := slices.Index(field.options, field.choice)
-			switch msg.Type {
-			case tea.KeyLeft, tea.KeyUp:
-				i = max(0, i) - 1
-			case tea.KeyRight, tea.KeyDown, tea.KeySpace:
-				i++
-			default:
-				return f, nil
-			}
-			field.choice = field.options[(i+len(field.options))%len(field.options)]
-			return f, nil
+			// Huh's textarea limits the newline key to 99 lines, unlike paste.
+			_, cmd := f.model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'\n'}, Paste: true})
+			return cmd
 		}
 	}
-	if f.focus == formBody {
-		f.body, cmd = f.body.Update(msg)
-	} else if input := f.fields[f.focus].input; input != nil {
-		*input, cmd = input.Update(msg)
-	}
-	return f, cmd
+	_, cmd := f.model.Update(msg)
+	return cmd
 }
 
-func (f beanForm) save(r *beangraph.CoreResolver) (*bean.Bean, error) {
-	title := strings.TrimSpace(f.fields[formTitle].input.Value())
+func (f *beanForm) next() tea.Cmd {
+	if f.id == "" && f.model.GetFocusedField() == f.description {
+		f.description.Blur()
+		return f.model.NextGroup()
+	}
+	return f.model.NextField()
+}
+
+func (f *beanForm) prev() tea.Cmd {
+	if f.model.GetFocusedField() == f.firstOption {
+		f.firstOption.Blur()
+		return f.model.PrevGroup()
+	}
+	return f.model.PrevField()
+}
+
+func (f *beanForm) wrapTo(target huh.Field, step func() tea.Cmd) tea.Cmd {
+	var cmd tea.Cmd
+	for f.model.GetFocusedField() != target {
+		cmd = step()
+	}
+	return cmd
+}
+
+func (f *beanForm) toggleParent(core *beancore.Core) {
+	switch {
+	case f.highlightedID == "":
+		f.err = errors.New("no bean highlighted")
+		return
+	case f.parent == f.highlightedID:
+		f.parent, f.previousParent = f.previousParent, ""
+	default:
+		if err := core.ValidateParent(&bean.Bean{Type: f.kind}, f.highlightedID); err != nil {
+			f.err = err
+			return
+		}
+		f.previousParent, f.parent = f.parent, f.highlightedID
+	}
+	f.err = nil
+	f.parentInput.Value(&f.parent)
+	// Refresh the cached viewport if the metadata group is active.
+	f.options.Update(nil)
+}
+
+func (f *beanForm) save(r *beangraph.CoreResolver, action saveFormMsg) (*bean.Bean, error) {
+	title := strings.TrimSpace(f.title)
 	if title == "" {
 		return nil, errors.New("title is required")
 	}
-	kind := f.fields[formType].choice
-	status := f.fields[formStatus].choice
-	priority := f.fields[formPriority].choice
-	parent := strings.TrimSpace(f.fields[formParent].input.Value())
-	body := f.body.Value()
+	parent := strings.TrimSpace(f.parent)
 	var tagged bean.Bean
-	if tags := f.fields[formTags].input.Value(); tags != f.initialTags {
+	if f.tags != f.initialTags {
 		// An empty (not nil) slice explicitly clears tags on update.
 		tagged.Tags = []string{}
-		for tag := range strings.SplitSeq(tags, ",") {
+		for tag := range strings.SplitSeq(f.tags, ",") {
 			if strings.TrimSpace(tag) == "" {
 				continue
 			}
@@ -212,111 +229,50 @@ func (f beanForm) save(r *beangraph.CoreResolver) (*bean.Bean, error) {
 		}
 	}
 	if f.id == "" {
+		status := f.status
+		if action.todo {
+			status = "todo"
+		}
 		return r.CreateBean(context.Background(), model.CreateBeanInput{
-			Title: title, Type: &kind, Status: &status, Priority: &priority,
-			Parent: &parent, Tags: tagged.Tags, Body: &body,
+			Title: title, Type: &f.kind, Status: &status, Priority: &f.priority,
+			Parent: &parent, Tags: tagged.Tags, Body: &f.body,
 		})
 	}
 	input := model.UpdateBeanInput{
-		Title: &title, Type: &kind, Status: &status, Priority: &priority,
+		Title: &title, Type: &f.kind, Status: &f.status, Priority: &f.priority,
 		Parent: &parent, Tags: tagged.Tags, IfMatch: &f.etag,
 	}
-	if body != f.initialBody {
+	if f.body != f.initialBody {
 		if f.bodyTooLong {
 			return nil, errors.New("body too long for this form; use the external editor (e)")
 		}
-		input.Body = &body
+		input.Body = &f.body
 	}
 	return r.UpdateBean(context.Background(), f.id, input)
 }
 
-func (f beanForm) fieldView(index int) string {
-	label := "  " + formLabels[index]
-	style := ui.Muted
-	if index == f.focus {
-		label = "▌ " + formLabels[index]
-		style = lipgloss.NewStyle().Bold(true).Foreground(ui.ColorPrimary)
-	}
-	label = style.Width(f.labelWidth).MaxWidth(f.labelWidth).MaxHeight(1).Render(label)
-	if index == formBody {
-		return lipgloss.JoinHorizontal(lipgloss.Top, label, f.body.View())
-	}
-	field := f.fields[index]
-	if field.input != nil {
-		return label + field.input.View()
-	}
-	value := field.choice
-	if value == "" {
-		value = "none"
-	}
-	return label + "‹ " + value + " ›"
-}
-
-func (f beanForm) ModalView(bg string, width, height int) string {
-	if width < 1 || height < 1 {
-		return ""
-	}
+func (f *beanForm) ModalView(bg string, width, height int) string {
+	w := f.width
 	heading := "New Bean"
+	hints := createHints
 	if f.id != "" {
 		heading = "Edit Bean · " + f.id
+		hints = formHints
+	} else if f.paged && f.parent != "" {
+		heading += " · Parent: " + f.parent
 	}
-	heading = lipgloss.NewStyle().Bold(true).Render(heading)
-	var problem string
+	footer := shortHelp(w, hints)
 	if f.bodyTooLong {
-		problem = "Body preview truncated; use the external editor (e) for body edits."
+		footer = ui.Warning.Render("Body truncated; use the external editor (e) for body edits.")
 	}
 	if f.err != nil {
-		problem = f.err.Error()
+		problem := f.err.Error()
 		var conflict *beancore.ETagMismatchError
 		if errors.As(f.err, &conflict) {
 			problem = "Conflict: bean changed. Cancel and reopen to edit the latest version."
 		}
+		footer = ui.Danger.Render(ansi.Truncate(detailLine(problem), w, "…"))
 	}
-	if problem != "" {
-		problem = lipgloss.NewStyle().Inline(true).Foreground(ui.ColorDanger).Render(problem)
-	}
-
-	// On short screens scroll the field rows, keeping the focused control visible.
-	first := max(0, f.focus+1-f.rows)
-	if f.focus == formBody {
-		first = max(0, formBody+f.body.Height()-f.rows)
-	}
-	lines := make([]string, 0, len(formLabels)+4)
-	if f.height >= 13 {
-		lines = append(lines, heading, "")
-	} else if f.height >= 3 {
-		if problem != "" {
-			heading = problem
-		}
-		lines = append(lines, heading)
-	}
-	for i := first; i < min(first+f.rows, len(formLabels)); i++ {
-		line := f.fieldView(i)
-		if i == formBody {
-			line = lipgloss.NewStyle().MaxHeight(first + f.rows - i).Render(line)
-		}
-		lines = append(lines, line)
-	}
-	if f.height >= 13 {
-		lines = append(lines, problem)
-	}
-	if f.height >= 2 {
-		hints := "ctrl+s save  esc cancel  tab/shift+tab move  ←/→ choose  enter next/newline"
-		if f.width < lipgloss.Width(hints) {
-			hints = "ctrl+s save  esc cancel  tab/shift+tab  ←/→ choose"
-		}
-		if f.width < lipgloss.Width(hints) {
-			hints = "ctrl+s save  esc cancel  tab  ←/→"
-		}
-		if f.width < lipgloss.Width(hints) {
-			hints = "^S save  esc  tab  ←/→"
-		}
-		if f.height == 2 && problem != "" {
-			hints = problem
-		}
-		lines = append(lines, helpStyle.Render(hints))
-	}
-	content := lipgloss.NewStyle().MaxWidth(f.width).Render(strings.Join(lines, "\n"))
-	modal := f.frame.Width(f.width + f.frame.GetHorizontalPadding()).Render(content)
-	return overlayModal(bg, modal, width, height)
+	content := strings.Trim(f.model.View(), "\n")
+	return formModal(bg, heading, content, footer, w, width, height)
 }
