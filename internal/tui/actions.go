@@ -18,6 +18,13 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 	m := &a.list
 	b := m.current()
 	key := msg.String()
+	if a.pendingKey == "z" {
+		a.pendingKey = ""
+		if key == "R" || key == "M" {
+			m.foldAll(key == "M")
+			return nil
+		}
+	}
 	if a.pendingKey == "g" {
 		a.pendingKey = ""
 		switch key {
@@ -29,6 +36,21 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	switch key {
+	case "ctrl+p":
+		return a.findBean()
+	case ":":
+		return a.palette()
+	case "f":
+		m.focusBranch()
+	case "-":
+		if b != nil && b.Parent != "" {
+			a.jumpTo(b.Parent)
+		}
+	case "z":
+		if !a.preview.focused && m.mode != boardMode {
+			m.branchKey(key)
+			a.pendingKey = key
+		}
 	case "1", "2", "3":
 		a.saved.Selection[m.mode] = m.currentID()
 		m.mode = planningMode(key[0] - '1')

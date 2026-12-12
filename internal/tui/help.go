@@ -70,7 +70,7 @@ func newHelpOverlayModel(width, height int) helpOverlayModel {
 func (m *helpOverlayModel) resize(width, height int) {
 	m.body.Width = max(1, min(79, width-6))
 	groups := [][]key.Binding{
-		{viewsKey, moveKey, branchKey, foldKey, columnKey, pageKey, endsKey, openKey, filterKey, tagKey, clearKey, previewKey, focusKey, resizeKey, scrollKey, linksKey, followKey},
+		{viewsKey, paletteKey, jumpKey, subtreeKey, parentJumpKey, moveKey, branchKey, foldKey, unfoldKey, collapseKey, columnKey, pageKey, endsKey, openKey, filterKey, tagKey, clearKey, previewKey, focusKey, resizeKey, scrollKey, linksKey, followKey},
 		{quitKey, createKey, editKey, saveKey, todoKey, highlightedParentKey, editorKey, markKey, shiftKey, reorderKey, statusKey, typeKey, priorityKey, parentKey, blockingKey, copyKey, archiveKey, archiveAllKey, archivesKey},
 	}
 	var content string

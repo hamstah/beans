@@ -68,7 +68,7 @@ func pressKeys(a *App, keys ...string) {
 		}
 		_, cmd := a.Update(msg)
 		// Only consume action messages, not asynchronous input blink timers.
-		if cmd != nil && (key == "ctrl+s" || key == "ctrl+t" || key == "ctrl+n" || key == "ctrl+d" || (key == "enter" && a.state != viewForm) || key == "esc") {
+		if cmd != nil && (key == "ctrl+s" || key == "ctrl+t" || key == "ctrl+n" || key == "ctrl+d" || (key == "enter" && a.state != viewForm && a.finder == nil) || key == "esc") {
 			a.Update(cmd())
 		}
 	}
@@ -393,8 +393,12 @@ func TestShortcutsReachableInSmallTerminal(t *testing.T) {
 	if !strings.Contains(ansi.Strip(a.View()), "Keyboard shortcuts") {
 		t.Fatal(a.View())
 	}
-	for range 6 {
+	for !a.helpOverlay.body.AtBottom() {
+		before := a.helpOverlay.body.YOffset
 		a.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+		if a.helpOverlay.body.YOffset <= before {
+			t.Fatal("Page Down did not advance help")
+		}
 	}
 	if v := ansi.Strip(a.View()); !strings.Contains(v, "toggle archive") || lipgloss.Height(v) > 11 || lipgloss.Width(v) > 46 {
 		t.Fatal(v)

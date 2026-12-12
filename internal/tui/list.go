@@ -48,6 +48,9 @@ type listModel struct {
 	resolver      *beangraph.CoreResolver
 	config        *config.Config
 	all           []*bean.Bean
+	byID          map[string]*bean.Bean
+	children      map[string][]*bean.Bean
+	focusID       string
 	mode          planningMode
 	lanes         []lane
 	column        int
@@ -116,6 +119,7 @@ func (m *listModel) reload(id string) error {
 		return err
 	}
 	m.all = beans
+	m.indexBeans()
 	m.rebuild(id)
 	return nil
 }
@@ -133,8 +137,12 @@ func (m *listModel) rebuild(id string) {
 	}
 	m.column = min(m.column, len(statuses)-1)
 	query := strings.ToLower(strings.TrimSpace(m.filter.Value()))
+	subtree := m.subtree()
 	var visible, matched []*bean.Bean
 	for _, b := range m.all {
+		if subtree != nil && !subtree[b.ID] {
+			continue
+		}
 		if !m.showArchived && isArchived(b) {
 			continue
 		}
@@ -288,6 +296,8 @@ func (m *listModel) navigate(msg tea.KeyMsg) tea.Cmd {
 			m.filter.Reset()
 			m.tagFilter = ""
 			m.rebuild(m.currentID())
+		} else if m.focusID != "" {
+			m.focusBranch()
 		}
 	default:
 		var cmd tea.Cmd
@@ -409,6 +419,9 @@ func (m *listModel) header(width int) string {
 	}
 	if m.showArchived {
 		extra += "  + archive"
+	}
+	if m.focusID != "" {
+		extra += "  ↳ " + m.focusID
 	}
 	if m.tagFilter != "" {
 		extra += "  #" + m.tagFilter

@@ -79,7 +79,8 @@ Run `beans-tui`. Press `?` for the shortcuts available in the current view or `q
 | Switch to tree, backlog or board | `1`, `2`, `3` |
 | Navigate or reorder | `j` / `k` to move, `J` / `K` to reorder |
 | Navigate the tree | `h` / `←` to collapse or go to the parent, `l` / `→` to expand or enter a branch |
-| Fold a branch in tree or backlog | `z` |
+| Fold branches in tree or backlog | `z` toggles a branch, `zM` collapses all, `zR` expands all |
+| Find and focus | `Ctrl+P` jumps to a bean, `:` searches commands, `-` jumps to the parent, `f` toggles subtree focus |
 | Switch columns in backlog or board | `h` / `l` to navigate, `H` / `L` to move a bean (root beans only in backlog) |
 | Filter by title, ID, type, status or tag | `/` to search, `g` then `t` to pick a tag, `Esc` to clear |
 | Create or edit | `c` to create, `E` to edit, `Ctrl+S` to save, `e` for your external editor |
