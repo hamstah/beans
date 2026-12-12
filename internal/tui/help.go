@@ -24,6 +24,8 @@ var shortcuts = [][2]string{
 	{"g t", "Choose a tag"},
 	{"space", "Mark for batch actions"},
 	{"esc", "Clear marks, filter or go back"},
+	{"a", "Archive current or marked beans"},
+	{"ctrl+a", "Archive all matching completed beans"},
 	{"A", "Show / hide archived beans"},
 	{"c / E", "Create / edit form · ctrl+s saves"},
 	{"e", "Open external editor"},

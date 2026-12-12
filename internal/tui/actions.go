@@ -71,6 +71,18 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 	case "A":
 		m.showArchived = !m.showArchived
 		m.rebuild(m.currentID())
+	case "a":
+		a.requestArchive(m.targets())
+	case "ctrl+a":
+		var targets []*bean.Bean
+		for _, l := range m.lanes {
+			for _, row := range l.rows {
+				if row.Matched && row.Bean.Status == "completed" && !isArchived(row.Bean) {
+					targets = append(targets, row.Bean)
+				}
+			}
+		}
+		a.requestArchive(targets)
 	case "J", "K":
 		if b == nil {
 			break
@@ -231,6 +243,43 @@ func (a *App) batch(ids []string, mutate func(string) error) {
 		first = fmt.Errorf("%d failed · %w", failed, first)
 	}
 	a.report(first)
+}
+
+func (a *App) requestArchive(targets []*bean.Bean) {
+	if len(targets) == 0 {
+		a.notify("No matching beans to archive")
+		return
+	}
+	ids := make([]string, 0, len(targets))
+	for _, b := range targets {
+		if isArchived(b) || !a.config.IsArchiveStatus(b.Status) {
+			a.notify("Select only completed or scrapped beans not already archived")
+			return
+		}
+		ids = append(ids, b.ID)
+	}
+	a.archiveIDs = ids
+	a.previousState, a.state = a.state, viewArchive
+}
+
+func (a *App) confirmArchive() {
+	a.state = a.previousState
+	a.batch(a.archiveIDs, func(id string) error {
+		b, err := a.resolver.Bean(context.Background(), id)
+		if err != nil {
+			return err
+		}
+		if b == nil || isArchived(b) || !a.config.IsArchiveStatus(b.Status) {
+			return fmt.Errorf("no longer eligible to archive")
+		}
+		_, err = a.resolver.ArchiveBean(context.Background(), id)
+		if err == nil && a.state == viewDetail {
+			a.state = viewList
+			a.history = nil
+		}
+		return err
+	})
+	a.archiveIDs = nil
 }
 
 func (a *App) copyIDs(ids []string) {

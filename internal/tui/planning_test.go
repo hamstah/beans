@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/hmans/beans/pkg/bean"
 	"github.com/hmans/beans/pkg/beancore"
+	"github.com/hmans/beans/pkg/beangraph/model"
 	"github.com/hmans/beans/pkg/config"
 )
 
@@ -57,6 +58,51 @@ func pressKeys(a *App, keys ...string) {
 		if cmd != nil && (key == "ctrl+s" || key == "enter" || key == "esc") {
 			a.Update(cmd())
 		}
+	}
+}
+
+func TestArchiveConfirmationAndToggle(t *testing.T) {
+	a := planningApp(t, &bean.Bean{ID: "done", Title: "Done", Status: "completed"}, &bean.Bean{ID: "skip", Title: "Skip", Status: "scrapped"}, &bean.Bean{ID: "active", Title: "Active"})
+	pressKeys(a, "a")
+	if a.state != viewList || a.core.IsArchived("active") {
+		t.Fatal("active bean must not be archived")
+	}
+	pressKeys(a, "j", " ", " ", "a", "n")
+	if a.core.IsArchived("done") || a.core.IsArchived("skip") {
+		t.Fatal("cancelled archive moved files")
+	}
+	pressKeys(a, "a", "y")
+	if !a.core.IsArchived("done") || !a.core.IsArchived("skip") || len(a.list.lanes[0].rows) != 1 {
+		t.Fatalf("batch archive: %s", a.View())
+	}
+	pressKeys(a, "A")
+	if !strings.Contains(a.View(), "[archived] Done") || !strings.Contains(a.View(), "[archived] Skip") {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "A", "3")
+	if len(a.list.lanes[2].rows) != 0 {
+		t.Fatal("hidden archive leaked onto board")
+	}
+}
+
+func TestArchiveMatchingAndChangedStatus(t *testing.T) {
+	a := planningApp(t, &bean.Bean{ID: "one", Title: "Alpha", Status: "completed"}, &bean.Bean{ID: "two", Title: "Beta", Status: "completed"})
+	pressKeys(a, "3", "/", "Alpha", "enter", "ctrl+a")
+	if a.state != viewArchive || len(a.archiveIDs) != 1 {
+		t.Fatalf("archive targets: %v", a.archiveIDs)
+	}
+	status := "todo"
+	if err := a.updateBean("one", model.UpdateBeanInput{Status: &status}); err != nil {
+		t.Fatal(err)
+	}
+	a.Update(beansChangedMsg{})
+	pressKeys(a, "y")
+	if a.core.IsArchived("one") || !strings.Contains(a.View(), "no longer eligible") {
+		t.Fatal(a.View())
+	}
+	pressKeys(a, "esc", "ctrl+a", "y")
+	if !a.core.IsArchived("two") || a.core.IsArchived("one") {
+		t.Fatal("bulk archive did not respect completed status")
 	}
 }
 

@@ -33,6 +33,7 @@ const (
 	viewPriorityPicker
 	viewForm
 	viewHelpOverlay
+	viewArchive
 )
 
 const (
@@ -68,6 +69,7 @@ type App struct {
 	priorityPicker       priorityPickerModel
 	form                 beanForm
 	helpOverlay          helpOverlayModel
+	archiveIDs           []string
 	history              []detailModel
 	core                 *beancore.Core
 	resolver             *beangraph.CoreResolver
@@ -167,6 +169,16 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		}
+		if a.state == viewArchive {
+			switch key {
+			case "y", "Y":
+				a.confirmArchive()
+			case "esc", "n", "N", "q":
+				a.state = a.previousState
+				a.archiveIDs = nil
+			}
+			return a, nil
+		}
 		if !a.typing() {
 			if key == "q" {
 				return a, tea.Quit
@@ -186,6 +198,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				switch key {
 				case "E":
 					return a, a.openForm(a.detail.bean)
+				case "a":
+					a.requestArchive([]*bean.Bean{a.detail.bean})
+					return a, nil
 				}
 			}
 		}
@@ -346,9 +361,9 @@ func (a *App) planningView() string {
 	if w > 0 {
 		content = lipgloss.JoinHorizontal(lipgloss.Top, content, a.preview.View())
 	}
-	help := "1–3 views  / filter  c create  E edit  e editor  ? help  q quit"
+	help := "1–3 views  / filter  c create  E edit  e editor  a archive  ? help  q quit"
 	if len(a.list.selectedBeans) > 0 {
-		help = fmt.Sprintf("%d selected  s status  t type  P priority  p parent  esc clear", len(a.list.selectedBeans))
+		help = fmt.Sprintf("%d selected  s status  t type  P priority  p parent  a archive  esc clear", len(a.list.selectedBeans))
 	} else if a.preview.focused {
 		help = "j/k scroll  [/] resize  enter details  tab return  ? help"
 	} else if a.list.filter.Focused() {
@@ -399,6 +414,13 @@ func (a *App) View() string {
 		return a.form.ModalView(bg, a.width, a.height)
 	case viewHelpOverlay:
 		return a.helpOverlay.ModalView(bg, a.width, a.height)
+	case viewArchive:
+		target := fmt.Sprintf("%d beans", len(a.archiveIDs))
+		if len(a.archiveIDs) == 1 {
+			target = a.archiveIDs[0]
+		}
+		prompt := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.ColorWarning).Padding(0, 1).MaxWidth(a.width).Render("Archive " + target + "?\n" + helpStyle.Render("y confirm · n/esc cancel"))
+		return overlayModal(bg, prompt, a.width, a.height)
 	}
 	return bg
 }

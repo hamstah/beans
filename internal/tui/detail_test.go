@@ -98,7 +98,7 @@ func TestDetailMetadataAndRelationships(t *testing.T) {
 		b.Title, b.Status, b.Type, b.Priority, b.Path, "v2", "docs",
 		"Created: 2026-01-02T03:04:05Z", "Updated: 2026-01-02T05:04:05Z",
 		"Parent: 1", "Children: 2", "Blocked by: 1", "Blocking: 1", "References: 1",
-		"E form",
+		"E form", "a archive",
 	} {
 		if !strings.Contains(view, text) {
 			t.Errorf("detail missing %q:\n%s", text, view)

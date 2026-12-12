@@ -478,6 +478,7 @@ func (m detailModel) renderFooter() string {
 		}
 	}
 	hint("E", "form")
+	hint("a", "archive")
 	hint("?", "help")
 	hint("e", "editor")
 	if !m.linksActive {
