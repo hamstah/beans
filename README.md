@@ -84,6 +84,9 @@ Run `beans-tui`. Press `?` for the shortcuts available in the current view or `q
 | Filter by title, ID, type, status or tag | `/` to search, `g` then `t` to pick a tag, `Esc` to clear |
 | Create or edit | `c` to create, `E` to edit, `Ctrl+S` to save, `e` for your external editor |
 | Quick create | `Enter` moves from title to description. `Alt+P` toggles the highlighted bean as parent. `Ctrl+T` creates in Todo regardless of the selected status. |
+| Create related tasks | `C` starts a child. `Ctrl+N` saves and starts another with the same metadata. |
+| Fill in a form | `Ctrl+P` searches parents, `Tab` completes a tag, `Ctrl+E` opens the description in your editor. |
+| Resume a draft | `Esc` keeps a new bean in memory for `c` to resume. `Ctrl+D` discards it. |
 | Control the preview | `v` to toggle, `[` / `]` to resize, `Tab` to focus for scrolling |
 | Follow relationships and Markdown references | `Enter` to open details, `Tab` to switch to links, `Enter` to follow |
 | Manage dependencies | `b` to choose which beans the current bean blocks, `Space` to toggle, `Enter` to apply |

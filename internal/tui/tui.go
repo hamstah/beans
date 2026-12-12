@@ -58,6 +58,8 @@ type App struct {
 	preview              previewModel
 	picker               choicePicker
 	form                 *beanForm
+	draft                *beanForm
+	finder               *finder
 	archive              *huh.Confirm
 	helpOverlay          helpOverlayModel
 	archiveIDs           []string
@@ -129,6 +131,19 @@ func (a *App) typing() bool {
 }
 
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if a.finder != nil {
+		switch m := msg.(type) {
+		case tea.WindowSizeMsg:
+			a.finder.resize(m.Width, m.Height)
+		case beansChangedMsg:
+			// Keep the underlying selection current.
+		default:
+			if k, ok := msg.(tea.KeyMsg); ok && k.Type == tea.KeyCtrlC {
+				return a, tea.Quit
+			}
+			return a, a.updateFinder(msg)
+		}
+	}
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -229,6 +244,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case openBlockingPickerMsg:
 		return a, a.pickBlocking(msg)
 	case closeFormMsg, closeHelpMsg:
+		if f := a.form; f != nil && f.id == "" && !f.discard && (f.title != "" || f.body != "" || f.tags != "" || f.parent != "") {
+			a.draft = f
+			a.notify("Draft kept · c resume · ctrl+d discard in form")
+		}
 		a.form = nil
 		a.state = a.previousState
 		if a.state == viewDetail {
@@ -259,11 +278,20 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.form.err = err
 			return a, nil
 		}
+		f := a.form
 		a.form = nil
 		a.state = a.previousState
 		a.refresh(b.ID)
+		if msg.again && f.id == "" {
+			return a, a.newDraft(b.Type, b.Status, b.Priority, b.Parent, f.tags)
+		}
 		if a.state == viewList && a.list.currentID() != b.ID {
 			a.notify("Saved " + b.ID + " outside the current view")
+		}
+		return a, nil
+	case descriptionEditedMsg:
+		if a.form != nil && a.form == msg.form {
+			return a, a.form.applyDescription(msg)
 		}
 		return a, nil
 	case openEditorMsg:
@@ -306,9 +334,18 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case viewPicker:
 		return a.updatePicker(msg)
 	case viewForm:
-		if k, ok := msg.(tea.KeyMsg); ok && key.Matches(k, highlightedParentKey) && a.form.id == "" {
-			a.form.toggleParent(a.core)
-			return a, nil
+		if k, ok := msg.(tea.KeyMsg); ok {
+			switch {
+			case key.Matches(k, highlightedParentKey) && a.form.id == "":
+				a.form.toggleParent(a.core)
+				return a, nil
+			case k.Type == tea.KeyCtrlP:
+				return a, a.searchParent()
+			case k.Type == tea.KeyCtrlE:
+				return a, a.form.editDescription()
+			case k.Type == tea.KeyTab && a.completeTag():
+				return a, nil
+			}
 		}
 		cmd = a.form.Update(msg)
 	case viewHelpOverlay:
@@ -347,6 +384,9 @@ func (a *App) planningView() string {
 }
 
 func (a *App) View() string {
+	if a.finder != nil {
+		return a.finder.view(a.width, a.height)
+	}
 	if a.width < 32 || a.height < 7 {
 		return "Enlarge terminal (32x7)"
 	}

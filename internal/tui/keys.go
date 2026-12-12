@@ -22,7 +22,7 @@ var (
 	filterKey            = binding("/", "filter")
 	tagKey               = binding("g t", "choose tag")
 	openKey              = binding("enter", "open")
-	createKey            = binding("c", "create")
+	createKey            = binding("c/C", "create/child", "c", "C")
 	editKey              = binding("E", "form")
 	saveKey              = binding("ctrl+s", "save form")
 	todoKey              = binding("ctrl+t", "create todo")
@@ -57,7 +57,7 @@ var (
 	markedHints     = []key.Binding{clearKey, statusKey, typeKey, priorityKey, parentKey, archiveKey, copyKey, helpKey}
 	previewHints    = []key.Binding{scrollKey, backKey, resizeKey, openKey, helpKey}
 	filterHints     = []key.Binding{applyKey, cancelKey}
-	createHints     = []key.Binding{binding("ctrl+s", "save"), binding("ctrl+t", "todo"), binding("alt+p", "parent"), binding("tab", "next"), cancelKey}
+	createHints     = []key.Binding{binding("ctrl+s", "save"), binding("ctrl+t", "todo"), binding("alt+p", "parent"), binding("ctrl+n", "another"), binding("ctrl+p", "find parent"), binding("ctrl+e", "editor"), binding("esc", "keep draft")}
 	formHints       = []key.Binding{binding("ctrl+s", "save"), cancelKey, binding("tab", "next"), binding("shift+tab", "back"), binding("←/→", "choose")}
 	pickerHints     = []key.Binding{binding("enter", "select"), filterKey, cancelKey, moveKey}
 	blockingHints   = []key.Binding{binding("space", "toggle"), applyKey, filterKey, cancelKey, moveKey}

@@ -123,7 +123,9 @@ func (a *App) planningKey(msg tea.KeyMsg) tea.Cmd {
 			a.refresh(b.ID)
 		}
 	case "c":
-		return a.openForm(nil)
+		return a.resumeDraft()
+	case "C":
+		return a.createChild(b)
 	case "E":
 		if b != nil {
 			return a.openForm(b)

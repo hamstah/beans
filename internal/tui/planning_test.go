@@ -55,6 +55,12 @@ func pressKeys(a *App, keys ...string) {
 			msg.Type = tea.KeyCtrlS
 		case "ctrl+t":
 			msg.Type = tea.KeyCtrlT
+		case "ctrl+n":
+			msg.Type = tea.KeyCtrlN
+		case "ctrl+p":
+			msg.Type = tea.KeyCtrlP
+		case "ctrl+d":
+			msg.Type = tea.KeyCtrlD
 		case "alt+p":
 			msg.Alt, msg.Runes = true, []rune{'p'}
 		case " ":
@@ -62,7 +68,7 @@ func pressKeys(a *App, keys ...string) {
 		}
 		_, cmd := a.Update(msg)
 		// Only consume action messages, not asynchronous input blink timers.
-		if cmd != nil && (key == "ctrl+s" || key == "ctrl+t" || (key == "enter" && a.state != viewForm) || key == "esc") {
+		if cmd != nil && (key == "ctrl+s" || key == "ctrl+t" || key == "ctrl+n" || key == "ctrl+d" || (key == "enter" && a.state != viewForm) || key == "esc") {
 			a.Update(cmd())
 		}
 	}

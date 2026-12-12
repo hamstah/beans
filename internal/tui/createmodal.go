@@ -17,10 +17,12 @@ import (
 	"github.com/hmans/beans/pkg/config"
 )
 
-type saveFormMsg struct{ todo bool }
+type saveFormMsg struct{ todo, again bool }
 type closeFormMsg struct{}
 
 type beanForm struct {
+	tagsInput                     *huh.Input
+	discard                       bool
 	model                         *huh.Form
 	first, parentInput            *huh.Input
 	description                   *huh.Text
@@ -81,6 +83,7 @@ func newBeanForm(b *bean.Bean, cfg *config.Config, width, height int) *beanForm 
 	priority := beanChoice("Priority", cfg.PriorityNames(), &f.priority, true)
 	f.parentInput = huh.NewInput().Title("Parent").Placeholder("Bean ID (optional)").Value(&f.parent)
 	tags := huh.NewInput().Title("Tags").Placeholder("Comma-separated tags").Value(&f.tags)
+	f.tagsInput = tags
 	if f.id == "" {
 		f.description.Title("Description")
 		f.writing = huh.NewGroup(f.first, f.description)
@@ -135,6 +138,13 @@ func (f *beanForm) Update(msg tea.Msg) tea.Cmd {
 	case tea.WindowSizeMsg:
 		f.resize(msg.Width, msg.Height)
 	case tea.KeyMsg:
+		if f.id == "" && msg.Type == tea.KeyCtrlN {
+			return func() tea.Msg { return saveFormMsg{again: true} }
+		}
+		if f.id == "" && msg.Type == tea.KeyCtrlD {
+			f.discard = true
+			return func() tea.Msg { return closeFormMsg{} }
+		}
 		if f.id == "" && msg.Type == tea.KeyCtrlT {
 			return func() tea.Msg { return saveFormMsg{todo: true} }
 		}

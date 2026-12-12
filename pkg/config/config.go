@@ -285,7 +285,7 @@ func Load(configPath string) (*Config, error) {
 		cfg.Beans.DefaultStatus = "todo"
 	}
 	if cfg.Beans.DefaultType == "" {
-		cfg.Beans.DefaultType = DefaultTypes[0].Name
+		cfg.Beans.DefaultType = Default().Beans.DefaultType
 	}
 
 	return &cfg, nil
