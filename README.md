@@ -14,6 +14,10 @@ This is [hamstah/beans](https://github.com/hamstah/beans), a fork of Hendrik Man
 
 [demo]: https://raw.githubusercontent.com/hamstah/beans/master/docs/beans-demo.mp4
 
+**Original Beans announcement trailer** by Hendrik Mans
+
+https://github.com/user-attachments/assets/dbe45408-d3ed-4681-a436-a5e3046163da
+
 ## Installation
 
 Beans ships as three executables: `beans` (CLI), `beans-tui` (terminal UI) and `beans-serve` (web UI). The web UI is bundled with its server. No Go or Node.js runtime is needed to use them.
@@ -129,7 +133,16 @@ Press `Space` to mark several beans before changing their properties together. F
 
 ## Web UI
 
-Run `beans-serve` in your project and open [localhost:8080](http://localhost:8080/). Use **Backlog** to plan related work or **Board** to see it by status. Changes to bean files appear without a page reload.
+Run `beans-serve` in your project and open [localhost:8080](http://localhost:8080/). Changes to bean files appear without a page reload.
+
+Use **Backlog** to plan Todo and Draft work with child beans grouped under their parents. Switch to **Board** to track work by status.
+
+<a href="docs/beans-web-backlog.png"><img src="docs/beans-web-backlog.png" width="49%" alt="Atlas backlog with Export a GPX file and Copy a short link nested under Share a ride"></a>
+<a href="docs/beans-web-board.png"><img src="docs/beans-web-board.png" width="49%" alt="Atlas board with Todo, In Progress and Completed columns"></a>
+
+Select a card to open its details alongside the board. Here, **Plan a weekend ride** has three children, blocks **Share a ride** and has one checklist item left.
+
+![Plan a weekend ride open beside the board, showing its children, blocking relationship and ride checklist](docs/beans-web-detail.png)
 
 Use `beans-serve --port 8081` to override `server.port` in `.beans.yml`. The server listens on all network interfaces and provides access to local workspaces and terminals. Keep it on a trusted network; don’t expose it to the public internet.
 
