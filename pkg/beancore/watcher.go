@@ -281,8 +281,9 @@ func (c *Core) handleChanges(changes map[string]fsnotify.Op) {
 
 		// Handle removes/renames (file is gone)
 		if op&fsnotify.Remove != 0 || op&fsnotify.Rename != 0 {
-			if _, exists := c.beans[id]; exists {
-				// Only delete if it was in our map and file is actually gone
+			// An archive or rename may already have registered a new path
+			// for this ID before the old path's removal was delivered.
+			if b, exists := c.beans[id]; exists && filepath.Join(c.root, b.Path) == filepath.Clean(path) {
 				if !c.fileExists(path) {
 					delete(c.beans, id)
 

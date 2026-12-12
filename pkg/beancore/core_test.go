@@ -1297,6 +1297,20 @@ func TestArchive(t *testing.T) {
 	}
 }
 
+func TestHandleChanges_ArchivedBeforeRenameEvent(t *testing.T) {
+	core, dir := setupTestCore(t)
+	b := createTestBean(t, core, "moved", "Moved", "completed")
+	old := filepath.Join(dir, b.Path)
+	if err := core.Archive(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	core.watching = true
+	core.handleChanges(map[string]fsnotify.Op{old: fsnotify.Rename})
+	if !core.IsArchived(b.ID) {
+		t.Fatal("late rename event dropped the archived bean")
+	}
+}
+
 func TestArchiveIdempotent(t *testing.T) {
 	core, _ := setupTestCore(t)
 
