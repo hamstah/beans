@@ -1,13 +1,13 @@
 ---
 # beans-qc6g
 title: Integrate Agent Communication Protocol (ACP) as agent communication layer
-status: draft
+status: scrapped
 type: feature
 priority: normal
 tags:
     - idea
 created_at: 2026-03-10T11:22:05Z
-updated_at: 2026-03-12T07:33:29Z
+updated_at: 2026-12-13T00:25:47Z
 order: zw
 ---
 
@@ -118,3 +118,7 @@ Frontend -> GraphQL -> agent.Manager -> ACP Client (HTTP/SSE) -> ACP Server(s)
 - ACP GitHub: https://github.com/i-am-bee/acp
 - Claude Agent ACP (Zed): https://github.com/zed-industries/claude-code-acp
 - ACP-MCP Adapter: https://github.com/i-am-bee/acp-mcp
+
+## Reasons for Scrapping
+
+The [Agent Communication Protocol project](https://github.com/i-am-bee/acp) has joined A2A. The proposed [Claude adapter](https://github.com/agentclientprotocol/claude-agent-acp) implements the separate Agent Client Protocol, not this REST/SSE API. Keep the adapter experiment in beans-wxl4 rather than planning a migration around incompatible protocols.

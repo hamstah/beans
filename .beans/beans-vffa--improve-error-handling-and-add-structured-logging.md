@@ -3,8 +3,9 @@
 title: Improve error handling and add structured logging
 status: todo
 type: task
+priority: low
 created_at: 2026-03-14T15:06:45Z
-updated_at: 2026-03-14T15:06:45Z
+updated_at: 2026-12-13T10:13:48Z
 parent: beans-5txp
 ---
 
@@ -13,7 +14,7 @@ Several places silently swallow errors or use inconsistent logging. This makes d
 ## Silent Failures to Fix
 
 - Worktree loadMeta() silently returns nil on JSON unmarshal failure
-- DragOrder mutations log errors but show nothing to the user
+- `applyReparent` and `applyDrop` roll back failed optimistic changes but only log the error. `ensureOrdered` also needs to handle mutation failures.
 - Agent session load failures return nil without logging
 
 ## Proposed Changes
@@ -30,5 +31,5 @@ Several places silently swallow errors or use inconsistent logging. This makes d
 
 ## Affected Files (Frontend)
 
-- frontend/src/lib/stores/dragOrder.ts (add error toast)
+- frontend/src/lib/dragOrder.ts (add error toast)
 - frontend/src/lib/components/ (add toast component)

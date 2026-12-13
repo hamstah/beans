@@ -3,9 +3,9 @@
 title: Add HTTP request and WebSocket connection limits
 status: todo
 type: task
-priority: low
+priority: deferred
 created_at: 2026-03-09T17:01:59Z
-updated_at: 2026-03-09T20:28:54Z
+updated_at: 2026-12-13T10:13:48Z
 order: zzy
 parent: beans-oe8n
 ---

@@ -1,10 +1,11 @@
 ---
 # beans-r66y
 title: Deduplicate ETagMismatchError type
-status: todo
+status: scrapped
 type: task
+priority: normal
 created_at: 2026-03-14T15:06:45Z
-updated_at: 2026-03-14T15:06:45Z
+updated_at: 2026-12-13T00:25:47Z
 parent: beans-5txp
 ---
 
@@ -14,3 +15,7 @@ ETagMismatchError is defined identically in both pkg/beancore/ and internal/grap
 
 - pkg/beancore/core.go
 - internal/graph/schema.resolvers.go
+
+## Reasons for Scrapping
+
+Duplicate of beans-541b, which covers both ETag error types and the unused resolver helper. The duplicates moved to `pkg/beangraph/resolver.go` in beans-rvfe.

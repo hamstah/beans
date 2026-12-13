@@ -5,7 +5,7 @@ status: todo
 type: epic
 priority: normal
 created_at: 2025-12-27T21:43:38Z
-updated_at: 2026-03-07T23:11:57Z
+updated_at: 2026-12-13T00:25:47Z
 order: w
 ---
 
@@ -20,8 +20,8 @@ Currently, users need to use `beans update <id> -s completed` to complete a bean
 - `beans complete` - Complete a bean with optional summary
 - `beans scrap` - Scrap a bean with required reason  
 - `beans start` - Start working on a bean
-- `beans ready` - Find beans ready to work on
+- `beans ready` - Shortcut for `beans list --ready`
 - `beans next` - Show the next bean to work on
 - `beans milestones` - List planned milestones
-- `beans blocked` - Show blocked beans
+- `beans blocked` - Shortcut for `beans list --is-blocked`
 - `beans progress` - Show work progress summary

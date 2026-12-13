@@ -3,19 +3,12 @@
 title: Replace ChangesStore polling with WebSocket subscription
 status: todo
 type: feature
+priority: low
 created_at: 2026-03-14T15:06:45Z
-updated_at: 2026-03-14T15:06:45Z
+updated_at: 2026-12-13T10:13:48Z
 parent: beans-5txp
 ---
 
-ChangesStore uses a 3-second setInterval to poll for file changes, which is inconsistent with the rest of the codebase that uses WebSocket subscriptions. This adds unnecessary network overhead and can show stale data for up to 3 seconds.
+`frontend/src/lib/changes.svelte.ts` polls `fileChanges`, `allFileChanges` and `branchStatus` every three seconds for the active workspace. The sidebar subscription in beans-1usq provides summary flags, not these details.
 
-## Proposed Fix
-
-Add a GraphQL subscription for file changes (similar to beanChanged) and use it in ChangesStore instead of polling.
-
-## Affected Files
-
-- frontend/src/lib/stores/changesStore.svelte.ts
-- internal/graph/schema.graphqls (new subscription)
-- internal/graph/schema.resolvers.go (subscription resolver)
+Subscribe to workspace-specific updates via `internal/graph/schema.graphqls` and its resolvers. Deliver an initial state, refresh after a discard and on external changes, and clear stale diffs when the tree becomes clean. Stop the old subscription on workspace switches.

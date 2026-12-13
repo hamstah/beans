@@ -1,12 +1,14 @@
 ---
 # beans-r7oc
-title: Improve subscription backpressure handling
+title: Resynchronize slow subscribers after core event overflow
 status: todo
 type: task
-priority: low
+priority: deferred
 created_at: 2026-03-13T17:49:10Z
-updated_at: 2026-03-13T17:49:10Z
+updated_at: 2026-12-13T10:13:48Z
 parent: beans-oyic
 ---
 
-Non-blocking fanOut silently drops events when a subscriber's channel is full. For a UI that depends on subscription accuracy, this could cause state drift. Consider larger buffers, a catch-up mechanism, or full-state resync on overflow.
+beans-x0zh improved delivery in the GraphQL resolvers. The upstream `fanOut` in `pkg/beancore/watcher.go` still logs and drops events when a subscriber’s buffer fills. A missed delta can leave the UI stale even after the consumer catches up.
+
+Signal overflow and let that subscriber resynchronize without blocking other subscribers. Extend `TestFanOut_DropsEventsForSlowSubscriber` and cover recovery through `BeanChanged`, including a missed deletion.

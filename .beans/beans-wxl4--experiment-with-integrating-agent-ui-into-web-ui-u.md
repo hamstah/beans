@@ -1,30 +1,18 @@
 ---
 # beans-wxl4
-title: Experiment with integrating agent UI into web UI using ACP
+title: Evaluate Agent Client Protocol for existing web chat
 status: draft
 type: feature
-priority: normal
+priority: low
+tags:
+    - idea
 created_at: 2025-12-15T18:38:32Z
-updated_at: 2026-03-07T23:12:13Z
+updated_at: 2026-12-13T10:13:48Z
 order: u
 ---
 
-Explore integrating an agent UI into the beans web interface using the Agent Client Protocol (ACP).
+Beans already has web chat through GraphQL and `internal/agent`. Evaluate whether the [Agent Client Protocol](https://agentclientprotocol.com/) can support another agent backend without replacing the UI. This is distinct from the former Agent Communication Protocol in beans-qc6g.
 
-## Context
-
-ACP (Agent Client Protocol) is a protocol designed for building agent UIs. See: https://agentclientprotocol.com/overview/introduction
-
-## Goals
-
-- Research ACP and understand its capabilities
-- Evaluate how it could be used to add an agentic interface to the beans web UI
-- Prototype a basic integration
-
-## Checklist
-
-- [ ] Review ACP documentation and understand the protocol
-- [ ] Identify what agent capabilities would be useful in beans (e.g., natural language bean creation, querying, updates)
-- [ ] Design how the agent UI would integrate with existing web UI
-- [ ] Implement a proof-of-concept integration
-- [ ] Document findings and next steps
+- [ ] Compare the [Claude adapter](https://github.com/agentclientprotocol/claude-agent-acp) with the existing CLI integration for streaming, session resume, images, plan/act behavior and pending interactions.
+- [ ] Prototype a single workspace turn, cancellation and resume behind the existing chat API.
+- [ ] Document compatibility gaps and whether the experiment warrants a supported backend.

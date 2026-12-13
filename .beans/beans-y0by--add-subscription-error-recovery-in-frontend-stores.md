@@ -1,25 +1,16 @@
 ---
 # beans-y0by
-title: Add subscription error recovery in frontend stores
+title: Recover terminated frontend subscriptions and clear stale errors
 status: todo
 type: bug
-priority: high
+priority: normal
 created_at: 2026-03-14T15:06:19Z
-updated_at: 2026-03-14T15:06:19Z
+updated_at: 2026-12-13T10:13:48Z
 parent: beans-5txp
 ---
 
-When a WebSocket subscription errors out, stores set an error state but never retry. A network blip kills the subscription permanently until the user refreshes.
+`frontend/src/lib/graphqlClient.ts` already configures WebSocket retries. Distinguish a transport reconnect from an operation that errors or finishes while the store is still mounted.
 
-The graphql-ws client already has exponential backoff for connection-level reconnects, but store-level resubscription isn't handled.
-
-## Proposed Fix
-
-Implement a resubscribe mechanism in each store (BeansStore, WorktreeStore, AgentChatStore, AgentStatusesStore) that detects subscription errors and re-establishes the subscription with backoff.
-
-## Affected Files
-
-- frontend/src/lib/stores/beansStore.svelte.ts
-- frontend/src/lib/stores/worktreeStore.svelte.ts
-- frontend/src/lib/stores/agentChat.svelte.ts
-- frontend/src/lib/stores/agentStatusesStore.svelte.ts
+- [ ] In `beans.svelte.ts`, `worktrees.svelte.ts`, `agentChat.svelte.ts` and `agentStatuses.svelte.ts`, release stale subscription handles when the stream terminates.
+- [ ] Recover transient failures without duplicating live subscriptions or restarting intentionally disposed ones. Clear stale errors on the next successful result.
+- [ ] Test reconnect, terminal errors, workspace changes and cleanup during retry.

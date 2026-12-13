@@ -3,13 +3,13 @@
 title: beans-serve code quality improvements
 status: todo
 type: epic
-priority: normal
+priority: low
 created_at: 2026-03-13T17:48:53Z
-updated_at: 2026-03-13T18:54:26Z
+updated_at: 2026-12-13T10:13:48Z
 order: V
 ---
 
-Improvements identified during comprehensive code review of both backend and frontend.
+Track server and web UI maintenance: core watcher performance and recovery, ETag cleanup, accessibility, agent lifecycle and subscription tests. The shared core resolver test work is tracked separately in beans-b5gf.
 
 
 ## Summary of Changes

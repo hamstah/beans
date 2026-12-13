@@ -1,42 +1,20 @@
 ---
 # beans-8olg
-title: Add --unblocked filter to find actionable beans
+title: Filter unblocked beans independently of status
 status: draft
 type: feature
 priority: normal
 tags:
     - cli
     - filtering
+    - idea
 created_at: 2025-12-07T11:29:37Z
-updated_at: 2026-03-10T08:10:33Z
+updated_at: 2026-12-13T00:25:47Z
 order: V
 ---
 
+Filter by blocker state independently of status. `beans list --ready` already selects actionable todos and `--is-blocked` selects blocked beans. Neither can list unblocked work already in progress.
 
-## Summary
-
-Add an `--unblocked` filter to `beans list` that shows only beans with no unresolved blockers.
-
-## Requirements
-
-- `beans list --unblocked` returns beans that are NOT blocked by any open bean
-- A bean is considered blocked if another bean has it in its `blocks` links AND that blocking bean is not done/archived
-- Useful for finding work that can be started immediately
-
-## Example
-
-Given:
-- beans-abc (open) blocks beans-def
-- beans-ghi (done) blocks beans-jkl
-
-```
-beans list --unblocked
-```
-
-Returns beans-jkl (blocker is done) but NOT beans-def (blocker is open).
-
-## Notes
-
-- Should combine with other filters: `beans list --status open --unblocked`
-- Consider inverse: `--blocked` to show only blocked beans
-- Could extend to show WHY a bean is blocked
+- Support `beans list --status in-progress --unblocked` without applying the status exclusions from `--ready`.
+- Reuse the GraphQL `isBlocked: false` filter so inherited blockers count and completed or scrapped blockers do not.
+- Combine with type, tag and search filters. Reject combining `--unblocked` with `--is-blocked`.

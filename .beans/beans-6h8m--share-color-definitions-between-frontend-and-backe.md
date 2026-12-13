@@ -1,21 +1,16 @@
 ---
 # beans-6h8m
-title: Share color definitions between frontend and backend
-status: todo
+title: Consider consistent status and type colors across interfaces
+status: draft
 type: task
-priority: low
+priority: deferred
+tags:
+    - idea
 created_at: 2026-03-14T15:07:02Z
-updated_at: 2026-03-14T15:07:02Z
+updated_at: 2026-12-13T10:13:48Z
 parent: beans-5txp
 ---
 
-Status/type colors are defined separately in frontend CSS (layout.css) and backend config (internal/config/config.go). These must be manually kept in sync, which is error-prone.
+Decide whether the web UI and terminal should share status and type color semantics. They currently use different palettes: for example, in-progress is yellow in `pkg/config/config.go` and blue in `frontend/src/routes/layout.css`.
 
-## Proposed Fix
-
-Extract color definitions to a shared JSON file (or generate CSS from the Go config, or vice versa) so there's a single source of truth.
-
-## Affected Files
-
-- frontend/src/app.css or layout.css
-- internal/config/config.go
+There is no shared color contract today. If consistent meanings would help users switching views, map semantic roles to terminal and light/dark web palettes without sacrificing contrast. Otherwise keep the palettes independent.

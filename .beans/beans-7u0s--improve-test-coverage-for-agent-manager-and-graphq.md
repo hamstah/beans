@@ -3,10 +3,15 @@
 title: Improve test coverage for agent manager and GraphQL subscriptions
 status: todo
 type: task
-priority: normal
+priority: low
 created_at: 2026-03-13T17:49:21Z
-updated_at: 2026-03-13T17:49:21Z
+updated_at: 2026-12-13T10:13:48Z
 parent: beans-oyic
 ---
 
-Agent manager (internal/agent/manager.go) has only ~100 lines of tests — no tests for concurrent session modifications, process lifecycle errors, or streaming failure modes. GraphQL subscription resolvers (especially the explicit nil payload behavior) have no dedicated tests. These are the highest-risk areas for regressions.
+Extend the existing manager, process and subscription tests in `internal/agent` and `internal/graph/schema.resolvers_test.go`. The suite already exercises manager state transitions, initial bean snapshots and latest-state delivery.
+
+- [ ] Verify clearing a session sends an explicit empty payload to subscribed clients.
+- [ ] Exercise live bean creates, updates and deletions, then cancel and verify cleanup.
+- [ ] Cover worktree, workspace status and active agent status subscription changes and cancellation.
+- [ ] Test concurrent session changes and process startup, streaming and exit failures.

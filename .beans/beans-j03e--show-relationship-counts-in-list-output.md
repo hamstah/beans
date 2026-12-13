@@ -7,8 +7,9 @@ priority: normal
 tags:
     - cli
     - relationships
+    - idea
 created_at: 2025-12-07T11:29:37Z
-updated_at: 2026-03-07T23:12:02Z
+updated_at: 2026-12-13T00:25:47Z
 order: zV
 ---
 
@@ -29,12 +30,14 @@ Add optional indicators in `beans list` showing how many incoming and outgoing l
 ```
 beans list --show-links
 ID          STATUS      TYPE    LINKS   TITLE
-beans-abc   open        task    →2 ←1   Implement feature X
-beans-def   open        bug     ←1      Fix login issue
-beans-ghi   done        task            Clean up old code
+beans-abc   todo        task    →2 ←1   Implement feature X
+beans-def   todo        bug     ←1      Fix login issue
+beans-ghi   completed        task            Clean up old code
 ```
 
 ## Notes
+
+The TUI already shows relationship counts in its detail view. This proposal is for CLI list output.
 
 - Keep it compact to not clutter the output
 - Could use emoji or symbols: 🔗2 or [2→1←]

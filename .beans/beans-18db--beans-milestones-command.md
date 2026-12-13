@@ -5,12 +5,14 @@ status: todo
 type: task
 priority: normal
 created_at: 2025-12-27T21:44:05Z
-updated_at: 2026-03-07T23:17:35Z
+updated_at: 2026-12-13T00:25:47Z
 order: VVt
 parent: beans-mmyp
 ---
 
 Add `beans milestones` command to list planned milestones.
+
+`beans roadmap` already groups work by milestone and epic. This command would provide a compact progress report rather than another roadmap.
 
 ## Behavior
 

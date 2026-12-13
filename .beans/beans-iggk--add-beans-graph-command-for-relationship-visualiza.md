@@ -7,8 +7,9 @@ priority: normal
 tags:
     - cli
     - visualization
+    - idea
 created_at: 2025-12-07T11:29:37Z
-updated_at: 2026-03-10T08:10:33Z
+updated_at: 2026-12-13T00:25:47Z
 order: k
 ---
 
@@ -16,6 +17,8 @@ order: k
 ## Summary
 
 Add a `beans graph` command that outputs a visualization of bean relationships.
+
+The TUI already has an interactive dependency tree (`d`). This proposal covers exporting relationships from the CLI.
 
 ## Requirements
 

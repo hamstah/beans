@@ -4,38 +4,19 @@ title: CLI subscription support for beans query
 status: draft
 type: feature
 priority: normal
+tags:
+    - idea
 created_at: 2025-12-20T09:54:53Z
-updated_at: 2026-03-07T23:12:15Z
+updated_at: 2026-12-13T00:25:47Z
 order: c
 ---
 
-Add subscription support to the `beans query` command so users can subscribe to bean changes from the CLI.
+Stream bean changes from `beans graphql` (alias `beans query`). The schema already has `beanChanged`, but `executeQuery` in `internal/commands/graphql.go` consumes only one response.
 
-## Current Behavior
-`beans query "subscription { beanChanged { type beanId } }"` returns error:
-"Schema does not support operation type 'subscription'"
-
-## Proposed Solution
-1. Parse query to detect if it's a subscription operation
-2. If subscription:
-   - Start file watcher (`core.StartWatching()`)
-   - Execute subscription resolver to get event channel
-   - Stream events to stdout as JSON lines until Ctrl+C
-3. Handle graceful cleanup on interrupt
-
-## Expected UX
-```bash
-$ beans query "subscription { beanChanged { type beanId } }"
-# Watching for bean changes... (Ctrl+C to stop)
-{"type":"CREATED","beanId":"abc123","bean":{...}}
-{"type":"UPDATED","beanId":"abc123","bean":{...}}
-^C
+```sh
+beans query 'subscription { beanChanged { type beanId } }'
 ```
 
-## Use Cases
-- Piping to other tools (`beans query "subscription {...}" | jq ...`)
-- Debugging/monitoring bean changes
-- Integration with external systems
-
-## Files
-- cmd/graphql.go
+- Detect the selected subscription operation, including named operations and variables.
+- Start the local bean watcher and emit one JSON result per line until interrupted. Keep query and mutation output unchanged.
+- Support `includeInitial: true` for one initial snapshot, then stream creates, updates and deletions. Stop watching and release the subscription on cancellation.

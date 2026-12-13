@@ -3,22 +3,15 @@
 title: Add frontend unit tests for stores and key logic
 status: todo
 type: task
+priority: low
 created_at: 2026-03-14T15:06:45Z
-updated_at: 2026-03-14T15:06:45Z
+updated_at: 2026-12-13T10:13:48Z
 parent: beans-5txp
 ---
 
-The frontend has essentially no unit tests (only nameGenerator.test.ts). The stores and drag-and-drop logic contain significant business logic that would benefit from fast, isolated tests.
+Add focused unit tests next to the sources in `frontend/src/lib/`. Keep browser interaction coverage in Playwright.
 
-## Scope
-
-- BeansStore: subscription lifecycle, sorting, optimistic updates
-- UIState: view routing, selection sync, URL persistence
-- dragOrder: fractional indexing computation, reparent logic, edge cases
-- AgentChatStore: message handling, subscription management
-
-## Affected Files
-
-- frontend/src/lib/stores/*.test.ts (new)
-- frontend/src/lib/stores/dragOrder.test.ts (new)
-- frontend/src/lib/uiState.test.ts (new)
+- `beans.svelte.ts`: sorting, optimistic updates and subscription lifecycle.
+- `uiState.svelte.ts`: selection, routing and URL synchronization.
+- `dragOrder.ts`, `backlogDrag.svelte.ts` and `fractional.ts`: reparenting, ordering boundaries and rollback.
+- `agentChat.svelte.ts`: message updates and subscription cleanup.
