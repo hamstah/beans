@@ -203,7 +203,11 @@ Use `beans mcp --read-only` to omit the write tools. Add `--graphql` only if you
 
 ### OMP (Oh My Pi)
 
-For this checkout, `.omp/mcp.json` launches the server from source. For another project with Beans installed, use the [MCP configuration](#mcp-server) above. To append the workflow without replacing [OMP’s system prompt](https://github.com/can1357/oh-my-pi/blob/main/docs/system-prompt-customization.md):
+Start OMP from the project root. In this checkout, `.omp/mcp.json` launches the server from source and [`.omp/extensions/beans.ts`](.omp/extensions/beans.ts) remembers the beans you start through MCP. For another project, configure the [MCP server](#mcp-server) as `beans`, copy the extension into `.omp/extensions/`, then restart OMP.
+
+After a resume, branch switch or compaction, the main agent gets a reminder to re-read the active IDs with `beans_show`. The extension stores only IDs in the session, not bodies or ETags. It ignores failed writes, subagents and work started elsewhere. Reading a bean dismisses its reminder; leaving `in-progress` through MCP removes it from the active set. `/clear` forgets the set without changing any bean.
+
+To also append the workflow without replacing [OMP’s system prompt](https://github.com/can1357/oh-my-pi/blob/main/docs/system-prompt-customization.md):
 
 ```sh
 omp --append-system-prompt "$(beans prime omp --mcp)"
