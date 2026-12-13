@@ -3,7 +3,7 @@ import type { Plugin } from '@opencode-ai/plugin';
 /**
  * Beans Prime Plugin for OpenCode
  *
- * This plugin injects the output of `beans prime` into OpenCode's system prompt,
+ * This plugin injects the output of `beans prime opencode` into OpenCode's system prompt,
  * giving the AI context about your project's beans (issues/tasks). It runs on:
  *
  * - Chat session start: Adds bean context to the system prompt
@@ -32,7 +32,7 @@ export const BeansPrimePlugin: Plugin = async ({ $, directory }) => {
     const hasConfig = await $`test -f ${directory}/.beans.yml`.quiet();
 
     if (hasBeans.exitCode === 0 && hasConfig.exitCode === 0) {
-      const result = await $`beans prime`.cwd(directory).quiet();
+      const result = await $`beans prime opencode`.cwd(directory).quiet();
       prime = result.stdout.toString();
     }
   } catch (e) {

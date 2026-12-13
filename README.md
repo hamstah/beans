@@ -155,57 +155,60 @@ See the [frontend guide](frontend/README.md) to work on the SvelteKit UI.
 
 ## Coding agents
 
-`beans prime` prints instructions for working with the project’s beans. Choose the section for your agent: [Claude Code](#claude-code), [OMP](#omp-oh-my-pi), [Codex](#codex) or [OpenCode](#opencode).
+`beans prime` prints a short workflow for tracking project work without replacing the agent’s own plan. It prefers available Beans MCP tools and gives CLI alternatives. Add an agent name for guidance specific to [OMP](#omp-oh-my-pi), [Codex](#codex), [Claude Code](#claude-code) or [OpenCode](#opencode).
+
+```sh
+beans prime                   # Shared workflow
+beans prime omp --mcp         # MCP tools only, no CLI recipes
+beans prime codex --full      # On-demand examples, relationships and field values
+beans prime claude --mcp --full
+```
+
+`--mcp` selects instructions, not a connection. Use it when the client has the [Beans MCP server](#mcp-server) enabled. Neither mode includes a GraphQL schema. Outside a project with `.beans.yml`, `prime` stays silent unless `--config`, `--beans-path` or `BEANS_PATH` is set.
 
 Once set up, try asking: “Which unblocked bug should we tackle next? Show me the bean and its dependencies before editing anything.”
 
-### Claude Code
+### MCP server
 
-Add these lines to `CLAUDE.md` in your project root:
+For agents that support [MCP](https://modelcontextprotocol.io/), use `beans mcp` instead of injecting the entire usage guide. The client starts a local stdio process in your project or worktree. No `beans-serve` process or network port is needed. If the client starts elsewhere, pass `--config /absolute/path/to/.beans.yml` or `--beans-path /absolute/path/to/.beans`.
 
-```text
-Before starting work, run `beans prime` and follow its instructions.
-Include the relevant bean IDs in commit messages.
-```
-
-Alternatively, to load the instructions automatically, merge these hooks into your project’s `.claude/settings.json`, keeping any existing hooks:
+For OMP (`.omp/mcp.json`) or Claude Code (`.mcp.json`):
 
 ```json
 {
-  "hooks": {
-    "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "beans prime" }] }
-    ],
-    "PreCompact": [
-      { "hooks": [{ "type": "command", "command": "beans prime" }] }
-    ]
+  "mcpServers": {
+    "beans": { "command": "beans", "args": ["mcp"] }
   }
 }
 ```
 
+For Codex (`.codex/config.toml` in a trusted project):
+
+```toml
+[mcp_servers.beans]
+command = "beans"
+args = ["mcp"]
+```
+
+- `beans_next` returns the highest-priority ready summary under `bean`, or `null` there if none are ready. It does not claim work.
+- `beans_search` accepts a full-text `query`, arrays of `status`, `type` or `tags`, and `offset` and `limit` (default 10, maximum 50). Use `beans_show` with a short or full `id` for details.
+- `beans_start`, `beans_update` and `beans_complete` require `id` and `ifMatch` (the latest `etag`), even if the CLI allows unconditional edits. Each returns a fresh summary. Re-read and reconcile conflicts rather than blindly retrying. `beans_complete` can append a `summary` in the same edit.
+
+Use `beans mcp --read-only` to omit the write tools. Add `--graphql` only if you need custom selections: `beans_graphql` takes `query`, optional `variables` and `operationName`. It supports `bean`, `beans` and, unless read-only, `updateBean` with `input.ifMatch`. Inspect one type on demand, e.g. `{ __type(name: "Bean") { fields { name } } }`. Full schema dumps and web-only operations aren't exposed.
+
 ### OMP (Oh My Pi)
 
-Add these lines to `.omp/AGENTS.md` in your project root, or to `AGENTS.md` to share them with Codex:
-
-```text
-Before starting work, run `beans prime` and follow its instructions.
-Include the relevant bean IDs in commit messages.
-```
-
-Alternatively, to load the instructions directly into the [system prompt](https://github.com/can1357/oh-my-pi/blob/main/docs/system-prompt-customization.md), start OMP from your project with:
+For this checkout, `.omp/mcp.json` launches the server from source. For another project with Beans installed, use the [MCP configuration](#mcp-server) above. To append the workflow without replacing [OMP’s system prompt](https://github.com/can1357/oh-my-pi/blob/main/docs/system-prompt-customization.md):
 
 ```sh
-omp --append-system-prompt "$(beans prime)"
+omp --append-system-prompt "$(beans prime omp --mcp)"
 ```
+
+Omit `--mcp` if you use the CLI. Alternatively, add `Run beans prime omp before implementing tracked work.` to your existing project instructions. OMP’s default [tool command routing](https://github.com/can1357/oh-my-pi/blob/main/docs/rpc.md) can display an MCP call as a command such as `mcp__beans_next`; this still calls the connected server.
 
 ### Codex
 
-Add these lines to `AGENTS.md` in your project root:
-
-```text
-Before starting work, run `beans prime` and follow its instructions.
-Include the relevant bean IDs in commit messages.
-```
+Add `Run beans prime codex before implementing tracked work.` to your project’s `AGENTS.md`. Append `--mcp` to the command for MCP-only guidance.
 
 Alternatively, to load the instructions automatically when Codex starts or resumes a session and after compaction, merge this [hook](https://developers.openai.com/codex/hooks/) into your project’s `.codex/hooks.json`:
 
@@ -213,7 +216,7 @@ Alternatively, to load the instructions automatically when Codex starts or resum
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "beans prime" }] }
+      { "hooks": [{ "type": "command", "command": "beans prime codex" }] }
     ]
   }
 }
@@ -221,16 +224,25 @@ Alternatively, to load the instructions automatically when Codex starts or resum
 
 In a trusted project, open `/hooks` in the Codex CLI to review and trust the hook, then start a new session.
 
-### OpenCode
+### Claude Code
 
-Add these lines to `AGENTS.md` in your project root:
+Add `Run beans prime claude before implementing tracked work.` to `CLAUDE.md`, or merge this hook into `.claude/settings.json`:
 
-```text
-Before starting work, run `beans prime` and follow its instructions.
-Include the relevant bean IDs in commit messages.
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "beans prime claude" }] }
+    ]
+  }
+}
 ```
 
-Alternatively, copy [beans-prime.ts](.opencode/plugin/beans-prime.ts) to your project’s `.opencode/plugin/` directory. The plugin adds the output of `beans prime` to the system prompt and compaction context when `beans` is on `PATH` and the project has `.beans.yml`.
+The [SessionStart hook](https://code.claude.com/docs/en/hooks#sessionstart) also runs after compaction. Use `beans prime claude --mcp` for MCP-only guidance. Use either the hook or the [Claude plugin](extras/claude/plugins/beans-prime/README.md), not both.
+
+### OpenCode
+
+Add `Run beans prime opencode before implementing tracked work.` to `AGENTS.md`, or copy [beans-prime.ts](.opencode/plugin/beans-prime.ts) to `.opencode/plugin/`. The plugin adds `beans prime opencode` output to the system prompt and compaction context when `beans` is on `PATH` and the project has `.beans.yml`.
 
 ## Upgrading
 

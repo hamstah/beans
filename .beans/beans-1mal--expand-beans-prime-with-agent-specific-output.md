@@ -1,31 +1,32 @@
 ---
 # beans-1mal
 title: Expand beans prime with agent-specific output
-status: todo
+status: completed
 type: feature
 priority: normal
 created_at: 2025-12-20T15:53:29Z
-updated_at: 2026-03-07T23:18:37Z
+updated_at: 2026-12-13T10:20:28Z
 order: VN
 ---
 
-Add an optional argument to `beans prime` that allows specifying an agent (e.g., `claude`, `opencode`), which appends agent-specific text to the output.
+Add an optional agent name to `beans prime` so the workflow can reflect how each agent plans, delegates and resumes work.
 
-## Context
+## Behavior
 
-Currently `beans prime` outputs generic priming text. Different AI agents may benefit from agent-specific instructions or context that helps them work more effectively with beans.
-
-## Proposed Behavior
-
-- `beans prime` - works as before, outputs generic priming text
-- `beans prime claude` - outputs generic text + Claude-specific instructions
-- `beans prime opencode` - outputs generic text + OpenCode-specific instructions
+- `beans prime` prints a compact shared workflow.
+- `beans prime omp`, `beans prime codex`, `beans prime claude` and `beans prime opencode` append agent-specific guidance.
+- `--full` includes detailed examples and field values on demand.
+- `--mcp` omits CLI recipes. Neither mode includes a GraphQL schema.
 
 ## Checklist
 
-- [ ] Add optional positional argument for agent name
-- [ ] Define storage location for agent-specific templates (e.g., `extras/` or a new config location)
-- [ ] Implement template loading and appending logic
-- [ ] Add initial templates for `claude` and `opencode`
-- [ ] Update help text and documentation
-- [ ] Add tests for the new functionality
+- [x] Add optional positional argument for agent name
+- [x] Keep agent-specific instructions in the embedded `internal/commands/prompt.tmpl`
+- [x] Render the shared workflow and append only the selected guidance
+- [x] Cover OMP, Codex, Claude Code and OpenCode
+- [x] Update help text, setup instructions and plugin hooks
+- [x] Test compact, full and MCP output, agent validation and project discovery
+
+## Summary of Changes
+
+Reduced the default prompt from 8,095 to 790 bytes. Added agent guidance, --mcp and --full. Updated setup and hooks. Verified Go command tests, actual CLI output, Claude hook JSON and the OpenCode plugin build.
