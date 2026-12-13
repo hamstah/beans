@@ -74,6 +74,21 @@ func TestSortBeans(t *testing.T) {
 		}
 	})
 
+	t.Run("priority treats unset as normal and breaks ties by ID", func(t *testing.T) {
+		beans := []*bean.Bean{
+			{ID: "z", Priority: "normal"},
+			{ID: "a", Priority: "low"},
+			{ID: "b"},
+			{ID: "c", Priority: "high"},
+		}
+		sortBeans(beans, "priority", testCfg)
+		for i, want := range []string{"c", "b", "z", "a"} {
+			if beans[i].ID != want {
+				t.Errorf("sort by priority[%d]: got %q, want %q", i, beans[i].ID, want)
+			}
+		}
+	})
+
 	t.Run("sort by status", func(t *testing.T) {
 		beans := []*bean.Bean{
 			{ID: "c1", Status: "completed"},
@@ -164,4 +179,3 @@ func TestTruncate(t *testing.T) {
 		})
 	}
 }
-

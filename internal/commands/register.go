@@ -11,14 +11,17 @@ import (
 func RegisterCoreCommands(root *cobra.Command) {
 	RegisterArchiveCmd(root)
 	RegisterCheckCmd(root)
+	RegisterCompleteCmd(root)
 	RegisterCreateCmd(root)
 	RegisterDeleteCmd(root)
 	RegisterGraphqlCmd(root)
 	RegisterInitCmd(root)
 	RegisterListCmd(root)
+	RegisterNextCmd(root)
 	RegisterPrimeCmd(root)
 	RegisterRoadmapCmd(root)
 	RegisterShowCmd(root)
+	RegisterStartCmd(root)
 	RegisterUpdateCmd(root)
 	RegisterVersionCmd(root)
 

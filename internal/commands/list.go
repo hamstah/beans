@@ -1,10 +1,13 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/hamstah/beans/internal/output"
 	"github.com/hamstah/beans/internal/ui"
@@ -101,14 +104,8 @@ Search Syntax (--search/-S):
 			filter.IsBlocked = &listIsBlocked
 		}
 
-		// --ready: beans available to start (not blocked, excludes in-progress/completed/scrapped/draft,
-		// and excludes beans with implicit terminal status from a scrapped/completed ancestor)
 		if listReady {
-			isBlocked := false
-			excludeImplicitTerminal := true
-			filter.IsBlocked = &isBlocked
-			filter.ExcludeStatus = append(filter.ExcludeStatus, "in-progress", "completed", "scrapped", "draft")
-			filter.ExcludeImplicitTerminal = &excludeImplicitTerminal
+			applyReadyFilter(filter)
 		}
 
 		// Execute query via core resolver
@@ -197,6 +194,39 @@ Search Syntax (--search/-S):
 	},
 }
 
+// applyReadyFilter accounts for both direct and inherited blockers and terminal statuses.
+func applyReadyFilter(filter *model.BeanFilter) {
+	isBlocked := false
+	excludeImplicitTerminal := true
+	filter.IsBlocked = &isBlocked
+	filter.ExcludeStatus = append(filter.ExcludeStatus, "in-progress", "completed", "scrapped", "draft")
+	filter.ExcludeImplicitTerminal = &excludeImplicitTerminal
+}
+
+// priorityComparator orders by configured priority (default normal), then ID.
+func priorityComparator(names []string) func(a, b *bean.Bean) int {
+	order := make(map[string]int, len(names))
+	normal := len(names)
+	for i, name := range names {
+		order[name] = i
+		if name == "normal" {
+			normal = i
+		}
+	}
+	rank := func(priority string) int {
+		if i, ok := order[priority]; ok {
+			return i
+		}
+		return normal
+	}
+	return func(a, b *bean.Bean) int {
+		if byPriority := cmp.Compare(rank(a.Priority), rank(b.Priority)); byPriority != 0 {
+			return byPriority
+		}
+		return strings.Compare(a.ID, b.ID)
+	}
+}
+
 func sortBeans(beans []*bean.Bean, sortBy string, cfg *config.Config) {
 	statusNames := cfg.StatusNames()
 	priorityNames := cfg.PriorityNames()
@@ -243,37 +273,7 @@ func sortBeans(beans []*bean.Bean, sortBy string, cfg *config.Config) {
 			return beans[i].ID < beans[j].ID
 		})
 	case "priority":
-		// Build priority order from configured priorities
-		priorityOrder := make(map[string]int)
-		for i, p := range priorityNames {
-			priorityOrder[p] = i
-		}
-		// Find normal priority index for beans without priority
-		normalIdx := len(priorityNames)
-		for i, p := range priorityNames {
-			if p == "normal" {
-				normalIdx = i
-				break
-			}
-		}
-		sort.Slice(beans, func(i, j int) bool {
-			pi := normalIdx
-			if beans[i].Priority != "" {
-				if order, ok := priorityOrder[beans[i].Priority]; ok {
-					pi = order
-				}
-			}
-			pj := normalIdx
-			if beans[j].Priority != "" {
-				if order, ok := priorityOrder[beans[j].Priority]; ok {
-					pj = order
-				}
-			}
-			if pi != pj {
-				return pi < pj
-			}
-			return beans[i].ID < beans[j].ID
-		})
+		slices.SortFunc(beans, priorityComparator(priorityNames))
 	case "id":
 		sort.Slice(beans, func(i, j int) bool {
 			return beans[i].ID < beans[j].ID

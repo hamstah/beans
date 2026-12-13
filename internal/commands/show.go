@@ -98,38 +98,40 @@ var showCmd = &cobra.Command{
 			return nil
 		}
 
-		// Default: styled human-friendly output
-		out := styledOutput(cmd)
-		var renderer *glamour.TermRenderer
-		for i, b := range beans {
-			if i > 0 {
-				fmt.Fprintln(out)
-				fmt.Fprintln(out, ui.Muted.Render(strings.Repeat("═", 60)))
-				fmt.Fprintln(out)
-			}
-			showStyledHeader(out, b)
-			if b.Body == "" {
-				continue
-			}
-
-			if renderer == nil {
-				var err error
-				renderer, err = newMarkdownRenderer(out)
-				if err != nil {
-					fmt.Fprintf(out, "failed to create renderer: %v\n", err)
-					continue
-				}
-			}
-			rendered, err := renderer.Render(b.Body)
-			if err != nil {
-				fmt.Fprintf(out, "failed to render markdown: %v\n", err)
-				continue
-			}
-			fmt.Fprint(out, rendered)
-		}
-
+		showStyledBeans(cmd, beans...)
 		return nil
 	},
+}
+
+func showStyledBeans(cmd *cobra.Command, beans ...*bean.Bean) {
+	out := styledOutput(cmd)
+	var renderer *glamour.TermRenderer
+	for i, b := range beans {
+		if i > 0 {
+			fmt.Fprintln(out)
+			fmt.Fprintln(out, ui.Muted.Render(strings.Repeat("═", 60)))
+			fmt.Fprintln(out)
+		}
+		showStyledHeader(out, b)
+		if b.Body == "" {
+			continue
+		}
+
+		if renderer == nil {
+			var err error
+			renderer, err = newMarkdownRenderer(out)
+			if err != nil {
+				fmt.Fprintf(out, "failed to create renderer: %v\n", err)
+				continue
+			}
+		}
+		rendered, err := renderer.Render(b.Body)
+		if err != nil {
+			fmt.Fprintf(out, "failed to render markdown: %v\n", err)
+			continue
+		}
+		fmt.Fprint(out, rendered)
+	}
 }
 
 func newMarkdownRenderer(out *colorprofile.Writer) (*glamour.TermRenderer, error) {

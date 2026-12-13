@@ -1,0 +1,142 @@
+package commands
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/hamstah/beans/internal/output"
+	"github.com/hamstah/beans/internal/ui"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/beancore"
+	"github.com/hamstah/beans/pkg/beangraph"
+	"github.com/hamstah/beans/pkg/beangraph/model"
+	"github.com/spf13/cobra"
+)
+
+func nextBean(ctx context.Context, resolver *beangraph.CoreResolver) (*bean.Bean, error) {
+	filter := &model.BeanFilter{}
+	applyReadyFilter(filter)
+	ready, err := resolver.Beans(ctx, filter)
+	if err != nil || len(ready) == 0 {
+		return nil, err
+	}
+	return slices.MinFunc(ready, priorityComparator(resolver.Core.Config().PriorityNames())), nil
+}
+
+func RegisterNextCmd(root *cobra.Command) {
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "next",
+		Short: "Show the highest-priority bean ready to start",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			b, err := nextBean(cmd.Context(), &beangraph.CoreResolver{Core: core})
+			if err != nil {
+				return cmdError(jsonOutput, output.ErrValidation, "querying beans: %v", err)
+			}
+			if jsonOutput {
+				return output.SuccessSingle(b)
+			}
+			if b == nil {
+				fmt.Fprintln(styledOutput(cmd), ui.Muted.Render("No beans ready to start. Try 'beans list --is-blocked' or 'beans list'."))
+				return nil
+			}
+
+			showStyledBeans(cmd, b)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Output the bean as JSON, or null if none are ready")
+	root.AddCommand(cmd)
+}
+
+type statusFlags struct {
+	json    bool
+	ifMatch string
+}
+
+func (f *statusFlags) bind(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&f.json, "json", false, "Output as JSON")
+	cmd.Flags().StringVar(&f.ifMatch, "if-match", "", "Only update if etag matches (optimistic locking)")
+}
+
+func (f *statusFlags) update(cmd *cobra.Command, id, status string, bodyMod *model.BodyModification) (*bean.Bean, error) {
+	input := model.UpdateBeanInput{Status: &status, BodyMod: bodyMod}
+	if f.ifMatch != "" {
+		input.IfMatch = &f.ifMatch
+	}
+	resolver := &beangraph.CoreResolver{Core: core}
+	b, err := resolver.UpdateBean(cmd.Context(), id, input)
+	if errors.Is(err, beancore.ErrNotFound) {
+		return nil, cmdError(f.json, output.ErrNotFound, "bean not found: %s", id)
+	}
+	if err != nil {
+		return nil, mutationError(f.json, err)
+	}
+	return b, nil
+}
+
+func RegisterStartCmd(root *cobra.Command) {
+	var flags statusFlags
+	cmd := &cobra.Command{
+		Use:   "start <id>",
+		Short: "Mark a bean in-progress and show its details",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			b, err := flags.update(cmd, args[0], "in-progress", nil)
+			if err != nil {
+				return err
+			}
+			if flags.json {
+				return output.Success(b, "Bean started")
+			}
+			showStyledBeans(cmd, b)
+			return nil
+		},
+	}
+	flags.bind(cmd)
+	root.AddCommand(cmd)
+}
+
+func completionSummary(text string) *model.BodyModification {
+	if strings.TrimSpace(text) == "" {
+		return nil
+	}
+	note := "## Summary of Changes\n\n" + text
+	return &model.BodyModification{Append: &note}
+}
+
+func RegisterCompleteCmd(root *cobra.Command) {
+	var flags statusFlags
+	var summary string
+	cmd := &cobra.Command{
+		Use:   "complete <id>",
+		Short: "Mark a bean completed and optionally append a summary",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var bodyMod *model.BodyModification
+			if summary != "" {
+				text, err := resolveAppendContent(summary)
+				if err != nil {
+					return cmdError(flags.json, output.ErrValidation, "%v", err)
+				}
+				bodyMod = completionSummary(text)
+			}
+			b, err := flags.update(cmd, args[0], "completed", bodyMod)
+			if err != nil {
+				return err
+			}
+			if flags.json {
+				return output.Success(b, "Completed "+b.ID+": "+b.Title)
+			}
+			fmt.Fprintf(styledOutput(cmd), "%s %s: %s\n", ui.Success.Render("Completed"), ui.ID.Render(b.ID), b.Title)
+			return nil
+		},
+	}
+	flags.bind(cmd)
+	cmd.Flags().StringVar(&summary, "summary", "", "Append a Summary of Changes section (use '-' for stdin)")
+	root.AddCommand(cmd)
+}

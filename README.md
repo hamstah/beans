@@ -54,13 +54,18 @@ Commit `.beans.yml` and `.beans/` with your project. The configuration sets the 
 | --- | --- |
 | Find unblocked work you can start | `beans list --ready` |
 | Read an issue | `beans show <id>` |
-| Start work | `beans update <id> --status in-progress` |
+| Show the highest-priority ready issue | `beans next` |
+| Start work and show the issue | `beans start <id>` |
 | Add a child task | `beans create "Name the route" --parent <id>` |
-| Finish work | `beans update <id> --status completed` |
+| Finish work with an optional note | `beans complete <id> --summary "Added route names"` |
 | Script a report | `beans list --json` |
 | Explore commands and flags | `beans help` or `beans list --help` |
 
 Replace `<id>` with an ID from `beans list`. Use `beans roadmap` to generate a Markdown roadmap from milestones and epics, or `beans graphql --help` for custom queries.
+
+`beans next --json` returns one bean or `null`. It does not claim the issue. Pass its `etag` to `beans start <id> --if-match <etag>` to reject a stale selection. `start` and `complete` both support `--if-match` and `--json`. Use `--summary -` to read a completion summary from standard input.
+
+The CLI and GraphQL mutations accept nonblank titles of up to 1,000 characters and Markdown bodies of up to 1 MiB, including appended notes. Tags start with a lowercase letter and use lowercase letters, digits and single hyphens. Custom ID prefixes accept letters and digits separated by single hyphens, with an optional trailing hyphen (for example `beans-`).
 
 ### Open another project
 
