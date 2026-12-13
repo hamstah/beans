@@ -11,12 +11,12 @@ import (
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/99designs/gqlgen/graphql/executor"
+	"github.com/hamstah/beans/internal/graph"
+	"github.com/hamstah/beans/pkg/beangraph"
 	"github.com/spf13/cobra"
 	"github.com/tidwall/pretty"
 	"github.com/vektah/gqlparser/v2/formatter"
 	"github.com/vektah/gqlparser/v2/gqlerror"
-	"github.com/hamstah/beans/internal/graph"
-	"github.com/hamstah/beans/pkg/beangraph"
 )
 
 var (
@@ -142,9 +142,11 @@ func executeQuery(query string, variables map[string]any, operationName string) 
 		Resolvers: &graph.Resolver{CoreResolver: &beangraph.CoreResolver{Core: core}},
 	})
 
-	exec := executor.New(es)
+	return runQuery(context.Background(), executor.New(es), query, variables, operationName)
+}
 
-	ctx := graphql.StartOperationTrace(context.Background())
+func runQuery(ctx context.Context, exec *executor.Executor, query string, variables map[string]any, operationName string) ([]byte, error) {
+	ctx = graphql.StartOperationTrace(ctx)
 	params := &graphql.RawParams{
 		Query:         query,
 		Variables:     variables,
@@ -159,6 +161,9 @@ func executeQuery(query string, variables map[string]any, operationName string) 
 	ctx = graphql.WithOperationContext(ctx, opCtx)
 	handler, ctx := exec.DispatchOperation(ctx, opCtx)
 	resp := handler(ctx)
+	if resp == nil {
+		return nil, ctx.Err()
+	}
 
 	if len(resp.Errors) > 0 {
 		return nil, formatGraphQLErrors(resp.Errors)
@@ -189,7 +194,6 @@ func printSchema() error {
 }
 
 // GetGraphQLSchema returns the GraphQL schema as a string.
-// This is exported so it can be used by other commands like prompt.
 func GetGraphQLSchema() string {
 	es := graph.NewExecutableSchema(graph.Config{
 		Resolvers: &graph.Resolver{CoreResolver: &beangraph.CoreResolver{Core: core}},

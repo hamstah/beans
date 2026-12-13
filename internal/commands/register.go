@@ -17,6 +17,7 @@ func RegisterCoreCommands(root *cobra.Command) {
 	RegisterGraphqlCmd(root)
 	RegisterInitCmd(root)
 	RegisterListCmd(root)
+	RegisterMCPCmd(root)
 	RegisterNextCmd(root)
 	RegisterPrimeCmd(root)
 	RegisterRoadmapCmd(root)

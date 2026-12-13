@@ -1,52 +1,34 @@
 ---
 # beans-kp3h
 title: Wrap beans in an MCP server
-status: draft
+status: in-progress
 type: feature
 priority: normal
 tags:
     - idea
 created_at: 2025-12-13T12:00:03Z
-updated_at: 2026-03-07T23:12:02Z
+updated_at: 2026-12-13T10:08:59Z
 order: zs
 ---
 
-Expose beans functionality through a Model Context Protocol (MCP) server, allowing AI assistants and other MCP-compatible clients to interact with beans programmatically.
+Expose Beans through the Model Context Protocol (MCP) so agents can manage issues without shelling out to the CLI.
 
-## Overview
+## Design: focused tools with optional GraphQL
 
-An MCP server would allow tools like Claude Code, Cursor, and other MCP-compatible clients to directly query and manage beans without shelling out to the CLI.
+Expose `beans_next`, `beans_search`, `beans_show`, `beans_start`, `beans_update` and `beans_complete` for common workflows. Keep each description short and describe only its own inputs and results. Clients should be able to complete a typical task without learning GraphQL.
 
-## Design: Single GraphQL Tool
+For operations these tools cannot express, optionally expose `beans_graphql` as a separate tool accepting `query` and `variables`. Make schema details available on demand, ideally scoped to the requested type or operation. Do not embed the full schema, `beans prime` output or a query catalogue in tool descriptions or startup instructions. Raw GraphQL must respect the same workspace and write restrictions as the focused tools.
 
-Rather than exposing many granular tools, expose **one tool** that accepts raw GraphQL:
+## Execution
 
-```
-Tool: beans_graphql
-Input: { "query": "...", "variables": {...} }
-```
-
-The tool description would include:
-- The full GraphQL schema
-- Usage instructions (similar to `beans prime` output)
-- Example queries and mutations
-
-**Benefits:**
-- Minimal tool surface area (one tool vs many)
-- Agents craft exactly the queries they need → lower token usage
-- No need to maintain separate tool definitions for each operation
-- GraphQL's flexibility handles all current and future operations
-
-**Essentially `beans prime` but delivered via MCP instead of system prompt injection.**
-
-## Relationship with beans-lbjp (beans web)
-
-The `beans web` feature (beans-lbjp) plans to expose GraphQL over HTTP. These could share infrastructure, but MCP via stdio is simpler and doesn't require a running daemon.
+`beans-serve` already exposes GraphQL over HTTP. For stdio, reuse the local execution path in `internal/commands/graphql.go` without requiring a running server.
 
 ## Implementation
 
-- [ ] Choose Go MCP library (or implement minimal stdio protocol)
-- [ ] Create `beans mcp` command that runs stdio MCP server
-- [ ] Single `beans_graphql` tool wrapping the existing GraphQL engine
-- [ ] Tool description generated from schema + usage docs
-- [ ] Test with Claude Code MCP integration
+- [x] Add `beans mcp` over stdio with the official Go MCP SDK.
+- [x] Implement the six focused tools with typed inputs, compact summaries and required `ifMatch` writes.
+- [x] Verify discovery omits the GraphQL schema and full usage guide.
+- [x] Verify all six tools, stale writes and external edits through OMP against a disposable project.
+- [x] Document client setup and verify `--graphql` scoped introspection and `--read-only` permission parity.
+- [ ] Run discovery, selection, start, stale-update rejection and completion in Codex (local mise shim currently recurses).
+- [ ] Repeat in Claude Code (not available on PATH).

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "beans": {
+      "type": "stdio",
+      "command": "mise",
+      "args": ["run", "beans", "--", "mcp"]
+    }
+  }
+}
