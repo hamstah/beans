@@ -191,6 +191,23 @@ func TestArchiveConfirmationAndToggle(t *testing.T) {
 	}
 }
 
+func TestArchiveMatchingFinalStates(t *testing.T) {
+	a := planningApp(t,
+		&bean.Bean{ID: "done", Title: "Route planner", Status: "completed"},
+		&bean.Bean{ID: "skip", Title: "Route export", Status: "scrapped"},
+		&bean.Bean{ID: "active", Title: "Route editor", Status: "in-progress"},
+		&bean.Bean{ID: "other", Title: "Map search", Status: "scrapped"},
+	)
+	pressKeys(a, "/", "Route", "enter", "ctrl+a")
+	if a.state != viewArchive || len(a.archiveIDs) != 2 {
+		t.Fatalf("expected confirmation for both matching final states, got %v", a.archiveIDs)
+	}
+	pressKeys(a, "y")
+	if !a.core.IsArchived("done") || !a.core.IsArchived("skip") || a.core.IsArchived("active") || a.core.IsArchived("other") {
+		t.Fatalf("bulk archive ignored status or filter: %s", a.View().Content)
+	}
+}
+
 func TestArchiveMatchingAndChangedStatus(t *testing.T) {
 	a := planningApp(t, &bean.Bean{ID: "one", Title: "Alpha", Status: "completed"}, &bean.Bean{ID: "two", Title: "Beta", Status: "completed"})
 	pressKeys(a, "3", "/", "Alpha", "enter", "ctrl+a")

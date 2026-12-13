@@ -111,7 +111,7 @@ func (a *App) planningKey(msg tea.KeyPressMsg) tea.Cmd {
 		var targets []*bean.Bean
 		for i := range m.lanes {
 			for _, row := range m.lanes[i].rows {
-				if row.Matched && row.Bean.Status == "completed" && !isArchived(row.Bean) {
+				if row.Matched && a.canArchive(row.Bean) {
 					targets = append(targets, row.Bean)
 				}
 			}
@@ -285,6 +285,10 @@ func (a *App) batch(ids []string, mutate func(string) error) {
 	a.report(first)
 }
 
+func (a *App) canArchive(b *bean.Bean) bool {
+	return b != nil && !isArchived(b) && a.config.IsArchiveStatus(b.Status)
+}
+
 func (a *App) requestArchive(targets []*bean.Bean) {
 	if len(targets) == 0 {
 		a.notify("No matching beans to archive")
@@ -292,7 +296,7 @@ func (a *App) requestArchive(targets []*bean.Bean) {
 	}
 	ids := make([]string, 0, len(targets))
 	for _, b := range targets {
-		if isArchived(b) || !a.config.IsArchiveStatus(b.Status) {
+		if !a.canArchive(b) {
 			a.notify("Select only completed or scrapped beans not already archived")
 			return
 		}
@@ -308,7 +312,7 @@ func (a *App) confirmArchive() {
 		if err != nil {
 			return err
 		}
-		if b == nil || isArchived(b) || !a.config.IsArchiveStatus(b.Status) {
+		if !a.canArchive(b) {
 			return fmt.Errorf("no longer eligible to archive")
 		}
 		_, err = a.resolver.ArchiveBean(context.Background(), id)

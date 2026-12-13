@@ -39,7 +39,7 @@ var (
 	blockingKey          = binding("b", "blocking")
 	copyKey              = binding("y", "copy ID")
 	archiveKey           = binding("a", "archive")
-	archiveAllKey        = binding("ctrl+a", "archive matching completed")
+	archiveAllKey        = binding("ctrl+a", "archive matching completed or scrapped")
 	archivesKey          = binding("A", "toggle archive")
 	previewKey           = binding("v", "preview")
 	resizeKey            = binding("[ ]", "resize preview", "[", "]")

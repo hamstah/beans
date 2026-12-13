@@ -144,7 +144,7 @@ Press `Space` to mark several beans before changing their properties together. F
 | Manage dependencies | `b` to choose which beans the current bean blocks, `Space` to toggle, `Enter` to apply |
 | Inspect work | `d` opens the dependency tree, `x` toggles a Markdown checklist item |
 | Archive completed or scrapped beans | `Space` to mark, `a` to review and confirm, `A` to toggle archived beans |
-| Archive all matching completed beans | `Ctrl+A`, then confirm |
+| Archive all matching completed or scrapped beans in the current view | `Ctrl+A`, then confirm |
 
 ## Web UI
 
