@@ -15,9 +15,9 @@ import (
 	"charm.land/glamour/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/hmans/beans/internal/ui"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/internal/ui"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/config"
 )
 
 // Keep just the most recent width. A terminal resize shouldn't leave a renderer

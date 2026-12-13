@@ -6,12 +6,12 @@ import (
 	"os"
 	"sort"
 
-	"github.com/hmans/beans/internal/output"
-	"github.com/hmans/beans/internal/ui"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beangraph"
-	"github.com/hmans/beans/pkg/beangraph/model"
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/internal/output"
+	"github.com/hamstah/beans/internal/ui"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/beangraph"
+	"github.com/hamstah/beans/pkg/beangraph/model"
+	"github.com/hamstah/beans/pkg/config"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )

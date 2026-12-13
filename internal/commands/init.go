@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 
 	"github.com/spf13/cobra"
-	"github.com/hmans/beans/internal/gitutil"
-	"github.com/hmans/beans/internal/output"
-	"github.com/hmans/beans/pkg/beancore"
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/internal/gitutil"
+	"github.com/hamstah/beans/internal/output"
+	"github.com/hamstah/beans/pkg/beancore"
+	"github.com/hamstah/beans/pkg/config"
 )
 
 var initJSON bool

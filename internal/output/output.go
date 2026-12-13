@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/bean"
 )
 
 // Error codes for JSON responses

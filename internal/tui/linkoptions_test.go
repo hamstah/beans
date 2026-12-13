@@ -7,8 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/config"
 )
 
 func TestParentOptions(t *testing.T) {

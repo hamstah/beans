@@ -5,8 +5,8 @@ import (
 	"os"
 
 	"github.com/charmbracelet/colorprofile"
-	"github.com/hmans/beans/pkg/beancore"
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/pkg/beancore"
+	"github.com/hamstah/beans/pkg/config"
 	"github.com/spf13/cobra"
 )
 

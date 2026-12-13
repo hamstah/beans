@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beangraph/model"
-	"github.com/hmans/beans/pkg/beancore"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/beangraph/model"
+	"github.com/hamstah/beans/pkg/beancore"
 )
 
 // CreateBean creates a new bean from the given input.

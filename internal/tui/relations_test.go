@@ -2,7 +2,7 @@ package tui
 
 import (
 	"github.com/charmbracelet/x/ansi"
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/bean"
 	"strings"
 	"testing"
 	"time"

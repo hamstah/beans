@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/bean"
 )
 
 func TestSortBeans(t *testing.T) {

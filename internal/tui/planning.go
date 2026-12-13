@@ -8,9 +8,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
-	"github.com/hmans/beans/internal/ui"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beangraph/model"
+	"github.com/hamstah/beans/internal/ui"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/beangraph/model"
 )
 
 var (

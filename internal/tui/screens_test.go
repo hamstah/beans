@@ -11,7 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/bean"
 )
 
 var updateScreens = flag.Bool("update-screens", false, "refresh terminal layout snapshots in testdata")

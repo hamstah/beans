@@ -5,7 +5,7 @@ import (
 	"os"
 	"reflect"
 
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/bean"
 )
 
 // A command can touch several beans (including a whole run of order keys).

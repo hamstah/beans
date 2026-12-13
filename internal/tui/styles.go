@@ -7,8 +7,8 @@ import (
 	"charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
 	"charm.land/lipgloss/v2"
-	"github.com/hmans/beans/internal/ui"
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/internal/ui"
+	"github.com/hamstah/beans/pkg/bean"
 )
 
 var (

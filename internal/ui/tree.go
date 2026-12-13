@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/config"
 )
 
 // TreeNode represents a node in the bean tree hierarchy.

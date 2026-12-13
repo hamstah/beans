@@ -3,9 +3,9 @@ package graph
 import (
 	"fmt"
 
-	"github.com/hmans/beans/internal/agent"
-	"github.com/hmans/beans/pkg/beangraph/model"
-	"github.com/hmans/beans/pkg/forge"
+	"github.com/hamstah/beans/internal/agent"
+	"github.com/hamstah/beans/pkg/beangraph/model"
+	"github.com/hamstah/beans/pkg/forge"
 )
 
 // agentSessionToModel converts an agent.Session to the GraphQL model type.

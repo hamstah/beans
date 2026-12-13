@@ -7,10 +7,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beancore"
-	"github.com/hmans/beans/pkg/beangraph"
-	"github.com/hmans/beans/internal/output"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/beancore"
+	"github.com/hamstah/beans/pkg/beangraph"
+	"github.com/hamstah/beans/internal/output"
 	"github.com/spf13/cobra"
 )
 

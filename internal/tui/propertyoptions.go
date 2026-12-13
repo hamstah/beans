@@ -5,7 +5,7 @@ import (
 	"sort"
 
 	"charm.land/huh/v2"
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/pkg/config"
 )
 
 type openStatusPickerMsg struct {

@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/bean"
 	"testing"
 )
 

@@ -15,8 +15,8 @@ import (
 	"github.com/tidwall/pretty"
 	"github.com/vektah/gqlparser/v2/formatter"
 	"github.com/vektah/gqlparser/v2/gqlerror"
-	"github.com/hmans/beans/internal/graph"
-	"github.com/hmans/beans/pkg/beangraph"
+	"github.com/hamstah/beans/internal/graph"
+	"github.com/hamstah/beans/pkg/beangraph"
 )
 
 var (

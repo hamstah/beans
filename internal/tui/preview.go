@@ -6,8 +6,8 @@ import (
 
 	"charm.land/bubbles/v2/viewport"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/hmans/beans/internal/ui"
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/internal/ui"
+	"github.com/hamstah/beans/pkg/bean"
 )
 
 // Keep the rendered Markdown while moving focus or scrolling.

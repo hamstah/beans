@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/bean"
 )
 
 func TestRelatedDrafts(t *testing.T) {

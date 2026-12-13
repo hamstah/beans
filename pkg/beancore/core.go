@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/config"
-	"github.com/hmans/beans/internal/search"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/config"
+	"github.com/hamstah/beans/internal/search"
 )
 
 const BeansDir = ".beans"

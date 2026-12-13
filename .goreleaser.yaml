@@ -20,9 +20,9 @@ builds:
       - darwin
     ldflags:
       - -s -w
-      - -X github.com/hmans/beans/internal/version.Version={{.Version}}
-      - -X github.com/hmans/beans/internal/version.Commit={{.ShortCommit}}
-      - -X github.com/hmans/beans/internal/version.Date={{.Date}}
+      - -X github.com/hamstah/beans/internal/version.Version={{.Version}}
+      - -X github.com/hamstah/beans/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/hamstah/beans/internal/version.Date={{.Date}}
 
   - id: beans-serve
     main: ./cmd/beans-serve
@@ -35,9 +35,9 @@ builds:
       - darwin
     ldflags:
       - -s -w
-      - -X github.com/hmans/beans/internal/version.Version={{.Version}}
-      - -X github.com/hmans/beans/internal/version.Commit={{.ShortCommit}}
-      - -X github.com/hmans/beans/internal/version.Date={{.Date}}
+      - -X github.com/hamstah/beans/internal/version.Version={{.Version}}
+      - -X github.com/hamstah/beans/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/hamstah/beans/internal/version.Date={{.Date}}
 
   - id: beans-tui
     main: ./cmd/beans-tui
@@ -50,9 +50,9 @@ builds:
       - darwin
     ldflags:
       - -s -w
-      - -X github.com/hmans/beans/internal/version.Version={{.Version}}
-      - -X github.com/hmans/beans/internal/version.Commit={{.ShortCommit}}
-      - -X github.com/hmans/beans/internal/version.Date={{.Date}}
+      - -X github.com/hamstah/beans/internal/version.Version={{.Version}}
+      - -X github.com/hamstah/beans/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/hamstah/beans/internal/version.Date={{.Date}}
 
 archives:
   - formats: [tar.gz]

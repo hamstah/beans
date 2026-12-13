@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beancore"
-	"github.com/hmans/beans/pkg/beangraph"
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/beancore"
+	"github.com/hamstah/beans/pkg/beangraph"
+	"github.com/hamstah/beans/pkg/config"
 )
 
 func orderResolver(t *testing.T, items ...*bean.Bean) *beangraph.CoreResolver {

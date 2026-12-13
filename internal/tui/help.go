@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/hmans/beans/internal/ui"
+	"github.com/hamstah/beans/internal/ui"
 )
 
 var shortcuts help.Model

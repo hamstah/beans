@@ -3,16 +3,16 @@ package graph
 import (
 	"context"
 
-	"github.com/hmans/beans/internal/agent"
-	"github.com/hmans/beans/internal/gitutil"
-	"github.com/hmans/beans/internal/portalloc"
-	"github.com/hmans/beans/internal/terminal"
-	"github.com/hmans/beans/internal/worktree"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beancore"
-	"github.com/hmans/beans/pkg/beangraph"
-	"github.com/hmans/beans/pkg/beangraph/model"
-	"github.com/hmans/beans/pkg/forge"
+	"github.com/hamstah/beans/internal/agent"
+	"github.com/hamstah/beans/internal/gitutil"
+	"github.com/hamstah/beans/internal/portalloc"
+	"github.com/hamstah/beans/internal/terminal"
+	"github.com/hamstah/beans/internal/worktree"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/beancore"
+	"github.com/hamstah/beans/pkg/beangraph"
+	"github.com/hamstah/beans/pkg/beangraph/model"
+	"github.com/hamstah/beans/pkg/forge"
 )
 
 //go:generate go tool gqlgen generate

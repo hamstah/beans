@@ -6,9 +6,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/hmans/beans/internal/ui"
-	"github.com/hmans/beans/pkg/beancore"
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/internal/ui"
+	"github.com/hamstah/beans/pkg/beancore"
+	"github.com/hamstah/beans/pkg/config"
 	"github.com/spf13/cobra"
 )
 

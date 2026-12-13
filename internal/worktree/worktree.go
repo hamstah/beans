@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hmans/beans/internal/gitutil"
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/internal/gitutil"
+	"github.com/hamstah/beans/pkg/bean"
 )
 
 // DefaultFetchTimeout is the default timeout for git fetch operations during

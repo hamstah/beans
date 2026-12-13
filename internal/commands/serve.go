@@ -18,17 +18,17 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/cobra"
 
-	"github.com/hmans/beans/internal/agent"
-	"github.com/hmans/beans/internal/cors"
-	"github.com/hmans/beans/internal/gitutil"
-	"github.com/hmans/beans/internal/graph"
-	"github.com/hmans/beans/internal/portalloc"
-	"github.com/hmans/beans/internal/terminal"
-	"github.com/hmans/beans/internal/web"
-	"github.com/hmans/beans/internal/worktree"
-	"github.com/hmans/beans/pkg/beangraph"
-	"github.com/hmans/beans/pkg/config"
-	"github.com/hmans/beans/pkg/forge"
+	"github.com/hamstah/beans/internal/agent"
+	"github.com/hamstah/beans/internal/cors"
+	"github.com/hamstah/beans/internal/gitutil"
+	"github.com/hamstah/beans/internal/graph"
+	"github.com/hamstah/beans/internal/portalloc"
+	"github.com/hamstah/beans/internal/terminal"
+	"github.com/hamstah/beans/internal/web"
+	"github.com/hamstah/beans/internal/worktree"
+	"github.com/hamstah/beans/pkg/beangraph"
+	"github.com/hamstah/beans/pkg/config"
+	"github.com/hamstah/beans/pkg/forge"
 )
 
 var (

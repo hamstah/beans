@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/pkg/config"
 )
 
 func TestResolveBeansPath(t *testing.T) {

@@ -3,8 +3,8 @@ package tui
 import (
 	"context"
 
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beangraph/model"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/beangraph/model"
 )
 
 // moveBean swaps adjacent siblings, or adjacent cards in a flat board column.

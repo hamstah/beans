@@ -6,7 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/tree"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/hmans/beans/internal/ui"
+	"github.com/hamstah/beans/internal/ui"
 )
 
 // The Bubbles cursor indexes only visible nodes. The hierarchy stays intact

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hmans/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/bean"
 )
 
 type relations struct {

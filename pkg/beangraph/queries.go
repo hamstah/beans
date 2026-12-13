@@ -3,10 +3,10 @@ package beangraph
 import (
 	"context"
 
-	"github.com/hmans/beans/internal/gitutil"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beangraph/model"
-	"github.com/hmans/beans/pkg/beancore"
+	"github.com/hamstah/beans/internal/gitutil"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/beangraph/model"
+	"github.com/hamstah/beans/pkg/beancore"
 )
 
 // Bean returns a single bean by ID, or nil if not found.

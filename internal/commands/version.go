@@ -3,7 +3,7 @@ package commands
 import (
 	"fmt"
 
-	"github.com/hmans/beans/internal/version"
+	"github.com/hamstah/beans/internal/version"
 	"github.com/spf13/cobra"
 )
 

@@ -1,4 +1,4 @@
-module github.com/hmans/beans
+module github.com/hamstah/beans
 
 go 1.27.5
 

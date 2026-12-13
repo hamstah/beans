@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	"charm.land/huh/v2"
-	"github.com/hmans/beans/pkg/bean"
-	"github.com/hmans/beans/pkg/beancore"
-	"github.com/hmans/beans/pkg/config"
+	"github.com/hamstah/beans/pkg/bean"
+	"github.com/hamstah/beans/pkg/beancore"
+	"github.com/hamstah/beans/pkg/config"
 )
 
 type parentSelectedMsg struct {

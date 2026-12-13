@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hmans/beans/pkg/forge"
+	"github.com/hamstah/beans/pkg/forge"
 )
 
 func TestPrPrompt_NoPR(t *testing.T) {
