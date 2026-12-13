@@ -58,12 +58,17 @@ Commit `.beans.yml` and `.beans/` with your project. The configuration sets the 
 | Start work and show the issue | `beans start <id>` |
 | Add a child task | `beans create "Name the route" --parent <id>` |
 | Finish work with an optional note | `beans complete <id> --summary "Added route names"` |
+| Scrap work and explain why | `beans scrap <id> --reason "Superseded by the new route planner"` |
+| Count beans by status | `beans progress` or `beans progress --parent <id>` |
+| Show milestone progress by priority | `beans milestones` or `beans milestones --all` |
 | Script a report | `beans list --json` |
 | Explore commands and flags | `beans help` or `beans list --help` |
 
 Replace `<id>` with an ID from `beans list`. Use `beans roadmap` to generate a Markdown roadmap from milestones and epics, or `beans graphql --help` for custom queries.
 
-`beans next --json` returns one bean or `null`. It does not claim the issue. Pass its `etag` to `beans start <id> --if-match <etag>` to reject a stale selection. `start` and `complete` both support `--if-match` and `--json`. Use `--summary -` to read a completion summary from standard input.
+`beans next --json` returns one bean or `null`. It does not claim the issue. Pass its `etag` to `beans start <id> --if-match <etag>` to reject a stale selection. `start`, `complete` and `scrap` support `--if-match` and `--json`. Use `--summary -` or `--reason -` to read from standard input. `scrap` requires a nonblank reason and appends it under `## Reasons for Scrapping` in the same edit as the status change.
+
+`beans progress` counts all unarchived beans. `--parent <id>` counts only direct children, so an epic under a milestone counts once, not once per task. `beans milestones` uses the same calculation and hides completed and scrapped milestones unless you pass `--all`. Scrapped children count toward the total but not as completed. Both reports support `--json`.
 
 The CLI and GraphQL mutations accept nonblank titles of up to 1,000 characters and Markdown bodies of up to 1 MiB, including appended notes. Tags start with a lowercase letter and use lowercase letters, digits and single hyphens. Custom ID prefixes accept letters and digits separated by single hyphens, with an optional trailing hyphen (for example `beans-`).
 

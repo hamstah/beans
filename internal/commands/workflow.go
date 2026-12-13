@@ -109,6 +109,18 @@ func completionSummary(text string) *model.BodyModification {
 	return &model.BodyModification{Append: &note}
 }
 
+func (f *statusFlags) finish(cmd *cobra.Command, id, status, action string, note *model.BodyModification) error {
+	b, err := f.update(cmd, id, status, note)
+	if err != nil {
+		return err
+	}
+	if f.json {
+		return output.Success(b, action+" "+b.ID+": "+b.Title)
+	}
+	fmt.Fprintf(styledOutput(cmd), "%s %s: %s\n", ui.Success.Render(action), ui.ID.Render(b.ID), b.Title)
+	return nil
+}
+
 func RegisterCompleteCmd(root *cobra.Command) {
 	var flags statusFlags
 	var summary string
@@ -125,18 +137,34 @@ func RegisterCompleteCmd(root *cobra.Command) {
 				}
 				bodyMod = completionSummary(text)
 			}
-			b, err := flags.update(cmd, args[0], "completed", bodyMod)
-			if err != nil {
-				return err
-			}
-			if flags.json {
-				return output.Success(b, "Completed "+b.ID+": "+b.Title)
-			}
-			fmt.Fprintf(styledOutput(cmd), "%s %s: %s\n", ui.Success.Render("Completed"), ui.ID.Render(b.ID), b.Title)
-			return nil
+			return flags.finish(cmd, args[0], "completed", "Completed", bodyMod)
 		},
 	}
 	flags.bind(cmd)
 	cmd.Flags().StringVar(&summary, "summary", "", "Append a Summary of Changes section (use '-' for stdin)")
+	root.AddCommand(cmd)
+}
+
+func RegisterScrapCmd(root *cobra.Command) {
+	var flags statusFlags
+	var reason string
+	cmd := &cobra.Command{
+		Use:   "scrap <id> --reason <text>",
+		Short: "Mark a bean scrapped and append the required reason",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			text, err := resolveAppendContent(reason)
+			if err != nil {
+				return cmdError(flags.json, output.ErrValidation, "%v", err)
+			}
+			if strings.TrimSpace(text) == "" {
+				return cmdError(flags.json, output.ErrValidation, "--reason is required and must not be blank")
+			}
+			note := "## Reasons for Scrapping\n\n" + text
+			return flags.finish(cmd, args[0], "scrapped", "Scrapped", &model.BodyModification{Append: &note})
+		},
+	}
+	flags.bind(cmd)
+	cmd.Flags().StringVar(&reason, "reason", "", "Why the bean is being scrapped (required; use '-' for stdin)")
 	root.AddCommand(cmd)
 }

@@ -37,6 +37,8 @@ A ready bean has no active blockers, including blockers inherited from ancestors
 {{- else}}
 ```sh
 beans list --ready --json
+beans progress --parent <id> --json
+beans milestones --json
 beans list -t bug -s todo --json
 beans show <id> [other-id...] --json
 beans create "Title" -t task -d "Acceptance criteria" -s todo --json
@@ -44,9 +46,10 @@ beans start <id> --if-match <etag> --json
 beans update <id> --if-match <etag> --body-replace-old "- [ ] Task" --body-replace-new "- [x] Task" --json
 beans update <id> --if-match <etag> --body-append "Verified sign-in" --tag auth --json
 beans complete <id> --if-match <etag> --summary "What changed and how it was verified" --json
+beans scrap <id> --if-match <etag> --reason "Why this is no longer needed" --json
 ```
 
-Read `etag` from `show` and `bean.etag` from each successful write. Replace text only when the old text occurs exactly once. Use `--body-append -` or `--summary -` to read multiline text from stdin.
+Read `etag` from `show` and `bean.etag` from each successful write. Replace text only when the old text occurs exactly once. Use `--body-append -`, `--summary -` or `--reason -` to read multiline text from stdin.
 
 Use `--parent <id>` for hierarchy, `--blocked-by <id>` for a prerequisite, or `--blocking <id>` for downstream work. Remove them with `--remove-parent`, `--remove-blocked-by <id>` or `--remove-blocking <id>`.
 

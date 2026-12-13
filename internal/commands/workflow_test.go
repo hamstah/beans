@@ -33,6 +33,9 @@ func runWorkflow(t *testing.T, args ...string) (string, error) {
 	RegisterNextCmd(root)
 	RegisterStartCmd(root)
 	RegisterCompleteCmd(root)
+	RegisterScrapCmd(root)
+	RegisterProgressCmd(root)
+	RegisterMilestonesCmd(root)
 	root.SetArgs(args)
 
 	// The shared JSON output helpers write directly to stdout.
@@ -131,6 +134,63 @@ func TestStartAndComplete(t *testing.T) {
 	}
 }
 
+func TestScrapRequiresReason(t *testing.T) {
+	setupWorkflow(t, &bean.Bean{ID: "test-work", Title: "Old plan", Status: "todo", Body: "\nKeep the plan"})
+	for _, args := range [][]string{
+		{"scrap", "work", "--json"},
+		{"scrap", "work", "--json", "--reason", " \t "},
+		{"scrap", "work", "--json", "--reason", `\n`},
+	} {
+		data, err := runWorkflow(t, args...)
+		var resp output.Response
+		if err == nil || json.Unmarshal([]byte(data), &resp) != nil || resp.Code != output.ErrValidation || !strings.Contains(resp.Error, "--reason") {
+			t.Fatalf("expected a reason error: %s, err=%v", data, err)
+		}
+	}
+	if err := core.Load(); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := core.Get("test-work")
+	if err != nil || stored.Status != "todo" || stored.Body != "\nKeep the plan" {
+		t.Fatalf("invalid reason changed the bean: %+v, err=%v", stored, err)
+	}
+	text, err := runWorkflow(t, "scrap", "work", "--reason", `Superseded\nSee test-next`, "--if-match", stored.ETag())
+	if err != nil || !strings.Contains(text, "Scrapped test-work: Old plan") {
+		t.Fatalf("expected confirmation: %q, err=%v", text, err)
+	}
+	if err := core.Load(); err != nil {
+		t.Fatal(err)
+	}
+	stored, err = core.Get("test-work")
+	if err != nil || stored.Status != "scrapped" || stored.Body != "\nKeep the plan\n\n## Reasons for Scrapping\n\nSuperseded\nSee test-next" {
+		t.Fatalf("expected preserved body and reason: %+v, err=%v", stored, err)
+	}
+}
+
+func TestScrapFromStdin(t *testing.T) {
+	setupWorkflow(t, &bean.Bean{ID: "test-work", Title: "Old plan", Status: "todo", Body: "\nOriginal"})
+	stdin, err := os.CreateTemp(t.TempDir(), "reason")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdin.Close()
+	if _, err := stdin.WriteString("First line\nSecond line\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stdin.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdin
+	defer func() { os.Stdin = old }()
+	os.Stdin = stdin
+	data, err := runWorkflow(t, "scrap", "work", "--reason", "-", "--json")
+	var resp output.Response
+	if err != nil || json.Unmarshal([]byte(data), &resp) != nil || !resp.Success || resp.Bean == nil ||
+		resp.Bean.Status != "scrapped" || resp.Bean.Body != "\nOriginal\n\n## Reasons for Scrapping\n\nFirst line\nSecond line" {
+		t.Fatalf("unexpected scrap response: %s, err=%v", data, err)
+	}
+}
+
 func TestWorkflowIfMatchAndSummary(t *testing.T) {
 	b := &bean.Bean{ID: "test-work", Title: "Fix build", Status: "todo", Body: "\nOriginal text"}
 	setupWorkflow(t, b)
@@ -160,6 +220,7 @@ func TestWorkflowIfMatchAndSummary(t *testing.T) {
 
 	initial := check(output.ErrConflict, "todo", b.Body, "start", "work")
 	started := check("", "in-progress", b.Body, "start", "work", "--if-match", initial)
+	check(output.ErrConflict, "in-progress", b.Body, "scrap", "work", "--if-match", initial, "--reason", "Stale")
 	check(output.ErrConflict, "in-progress", b.Body, "complete", "work", "--if-match", initial, "--summary", "Stale")
 	check("", "completed", b.Body+"\n\n## Summary of Changes\n\nFixed\nVerified",
 		"complete", "work", "--if-match", started, "--summary", `Fixed\nVerified`)
