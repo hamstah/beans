@@ -42,12 +42,12 @@ export default function beans(pi: ExtensionAPI) {
 			serverName?: string;
 			mcpToolName?: string;
 			isError?: boolean;
-			structuredContent?: { id?: unknown; status?: string };
+			structuredContent?: { id?: unknown; status?: string; bean?: { id?: unknown; status?: string } | null };
 		};
 		if (result?.serverName !== "beans" || result.isError) return false;
 		const tool = result.mcpToolName;
-		if (tool !== "beans_start" && tool !== "beans_update" && tool !== "beans_complete" && tool !== "beans_show") return false;
-		const bean = result.structuredContent;
+		if (tool !== "beans_claim" && tool !== "beans_start" && tool !== "beans_update" && tool !== "beans_complete" && tool !== "beans_show") return false;
+		const bean = tool === "beans_claim" ? result.structuredContent?.bean : result.structuredContent;
 		if (!isID(bean?.id) || !bean.status) return false;
 		const id = bean.id;
 		if (bean.status !== "in-progress") {
@@ -55,7 +55,7 @@ export default function beans(pi: ExtensionAPI) {
 			return active.delete(id);
 		}
 		if (tool === "beans_show") pending.delete(id);
-		if (tool !== "beans_start" && !(tool === "beans_update" && args?.status === "in-progress")) return false;
+		if (tool !== "beans_claim" && tool !== "beans_start" && !(tool === "beans_update" && args?.status === "in-progress")) return false;
 		if (active.has(id)) return false;
 		active.add(id);
 		return true;

@@ -276,25 +276,17 @@ func (c *Core) ensureSearchIndexLocked() error {
 // Search performs full-text search and returns matching beans.
 // The search index is lazily initialized on first use.
 func (c *Core) Search(query string) ([]*bean.Bean, error) {
-	// Ensure index is initialized (needs write lock for lazy init)
+	// A concurrent reload can close the index. Keep it alive until the
+	// matching IDs have been resolved against the same snapshot.
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	if err := c.ensureSearchIndexLocked(); err != nil {
-		c.mu.Unlock()
 		return nil, err
 	}
-	// Capture searchIndex reference while holding lock
-	idx := c.searchIndex
-	c.mu.Unlock()
-
-	// Perform search outside the lock (Bleve is thread-safe)
-	ids, err := idx.Search(query, search.DefaultSearchLimit)
+	ids, err := c.searchIndex.Search(query, search.DefaultSearchLimit)
 	if err != nil {
 		return nil, err
 	}
-
-	// Read from beans map (needs read lock only)
-	c.mu.RLock()
-	defer c.mu.RUnlock()
 
 	result := make([]*bean.Bean, 0, len(ids))
 	for _, id := range ids {
@@ -572,6 +564,12 @@ func (c *Core) Edit(id string, ifMatch *string, edit func(*bean.Bean) error, opt
 			return nil, &ETagMismatchError{Provided: *ifMatch, Current: version}
 		}
 	}
+	// Even an unconditional CLI edit must not restore a pre-claim status
+	// from a stale disk snapshot. Explicit if-match policies still apply.
+	if ifMatch == nil && current.SourceETag != "" && !c.dirty[current.ID] &&
+		(c.config == nil || !c.config.Beans.RequireIfMatch) {
+		ifMatch = &current.SourceETag
+	}
 	draft := *current
 	draft.Blocking = draft.Blocking[:len(draft.Blocking):len(draft.Blocking)]
 	draft.BlockedBy = draft.BlockedBy[:len(draft.BlockedBy):len(draft.BlockedBy)]
@@ -607,7 +605,18 @@ func (c *Core) updateLocked(b, storedBean *bean.Bean, ifMatch *string, opts ...U
 		opt(&o)
 	}
 
-	// Validate etag if provided or required
+	// Keep the disk version check and write together across independent clients.
+	if o.persist && o.worktreePath == "" && c.worktreeLinks[b.ID] == "" {
+		lock, err := lockProject(c.root)
+		if err != nil {
+			return fmt.Errorf("locking beans directory: %w", err)
+		}
+		defer lock.Close()
+	}
+	return c.commitUpdateLocked(b, storedBean, ifMatch, o)
+}
+
+func (c *Core) commitUpdateLocked(b, storedBean *bean.Bean, ifMatch *string, o updateOptions) error {
 	requireIfMatch := c.config != nil && c.config.Beans.RequireIfMatch
 
 	if requireIfMatch && (ifMatch == nil || *ifMatch == "") {
@@ -698,12 +707,41 @@ func (c *Core) saveToDisk(b *bean.Bean) error {
 		return err
 	}
 
-	if err := os.WriteFile(path, content, 0644); err != nil {
+	if err := writeBeanFile(path, content); err != nil {
 		return fmt.Errorf("writing file: %w", err)
 	}
 	c.mainPaths[b.ID] = b.Path
 	b.SourceETag = ""
 	return nil
+}
+
+// Replace existing files in one rename so readers never parse a truncated
+// status during a claim. Use the normal creation mode and umask for new beans.
+func writeBeanFile(path string, content []byte) error {
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return os.WriteFile(path, content, 0644)
+	}
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".bean-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(content); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // saveToWorktree writes a bean to a worktree's .beans/ directory.

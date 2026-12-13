@@ -42,8 +42,8 @@ func TestPrimeGuidance(t *testing.T) {
 		avoid []string
 	}{
 		{"compact", nil, "", []string{"beans next --json", "beans prime --full", "ifMatch"}, []string{"## Priorities", "```"}},
-		{"omp MCP", []string{"omp", "--mcp"}, "omp", []string{"beans_next", "beans_show", "ifMatch", "subagents"}, []string{"--json", "--if-match", "beans_graphql", "## Issue types"}},
-		{"codex", []string{"codex"}, "codex", []string{"AGENTS.md", "beans start"}, []string{"## Statuses"}},
+		{"omp MCP", []string{"omp", "--mcp"}, "omp", []string{"beans_next", "beans_claim", "beans_show", "ifMatch", "subagents"}, []string{"--json", "--if-match", "beans_graphql", "## Issue types"}},
+		{"codex", []string{"codex"}, "codex", []string{"AGENTS.md", "beans claim"}, []string{"## Statuses"}},
 		{"claude", []string{"claude"}, "claude", []string{"compaction", "worktree"}, []string{"## Priorities"}},
 		{"opencode", []string{"opencode"}, "opencode", []string{"compaction", "primary agent"}, []string{"## Priorities"}},
 		{"full CLI", []string{"--full"}, "", []string{"--body-replace-old", "--blocked-by", "**milestone**", "**in-progress**", "**deferred**"}, []string{"beans_graphql"}},

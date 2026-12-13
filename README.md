@@ -55,6 +55,7 @@ Commit `.beans.yml` and `.beans/` with your project. The configuration sets the 
 | Find unblocked work you can start | `beans list --ready` |
 | Read an issue | `beans show <id>` |
 | Show the highest-priority ready issue | `beans next` |
+| Claim the next ready issue or a specific one | `beans claim` or `beans claim <id> --if-match <etag>` |
 | Start work and show the issue | `beans start <id>` |
 | Add a child task | `beans create "Name the route" --parent <id>` |
 | Finish work with an optional note | `beans complete <id> --summary "Added route names"` |
@@ -66,7 +67,11 @@ Commit `.beans.yml` and `.beans/` with your project. The configuration sets the 
 
 Replace `<id>` with an ID from `beans list`. Use `beans roadmap` to generate a Markdown roadmap from milestones and epics, or `beans graphql --help` for custom queries.
 
-`beans next --json` returns one bean or `null`. It does not claim the issue. Pass its `etag` to `beans start <id> --if-match <etag>` to reject a stale selection. `start`, `complete` and `scrap` support `--if-match` and `--json`. Use `--summary -` or `--reason -` to read from standard input. `scrap` requires a nonblank reason and appends it under `## Reasons for Scrapping` in the same edit as the status change.
+`beans next --json` previews one bean or `null`. For parallel agents, use `beans claim --json` to select and mark the highest-priority ready todo `in-progress` in one operation. Read the result from `bean`; an empty queue returns success with no `bean`. To claim a specific recommendation, use `beans claim <id> --if-match <etag>`. A stale, blocked, archived or already-started bean returns a conflict without selecting a different issue.
+
+Claims coordinate processes sharing the **same `.beans` directory**. Claim before splitting into separate worktrees. This is a status transition, not a lease: `beans start` can still set status manually, and editors or independent checkouts don't participate in the lock. To put abandoned work back in the queue, set its status to `todo` using the current ETag.
+
+`start`, `complete` and `scrap` support `--if-match` and `--json`. Use `--summary -` or `--reason -` to read from standard input. `scrap` requires a nonblank reason and appends it under `## Reasons for Scrapping` in the same edit as the status change.
 
 `beans progress` counts all unarchived beans. `--parent <id>` counts only direct children, so an epic under a milestone counts once, not once per task. `beans milestones` uses the same calculation and hides completed and scrapped milestones unless you pass `--all`. Scrapped children count toward the total but not as completed. Both reports support `--json`.
 
@@ -196,6 +201,7 @@ args = ["mcp"]
 ```
 
 - `beans_next` returns the highest-priority ready summary under `bean`, or `null` there if none are ready. It does not claim work.
+- `beans_claim` with `{}` claims the next ready bean. Pass both `id` and `ifMatch` to claim a specific one. It returns the updated summary under `bean`, or `null` for an empty queue. On a conflict, do not start that work. OMP tracks successful claims just like starts.
 - `beans_search` accepts a full-text `query`, arrays of `status`, `type` or `tags`, and `offset` and `limit` (default 10, maximum 50). Use `beans_show` with a short or full `id` for details.
 - `beans_start`, `beans_update` and `beans_complete` require `id` and `ifMatch` (the latest `etag`), even if the CLI allows unconditional edits. Each returns a fresh summary. Re-read and reconcile conflicts rather than blindly retrying. `beans_complete` can append a `summary` in the same edit.
 

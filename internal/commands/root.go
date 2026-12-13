@@ -67,6 +67,9 @@ a full view of your project.`,
 			}
 
 			core = beancore.New(root, cfg)
+			if cmd.Name() == "claim" {
+				return nil // Claim loads its snapshot under the project lock.
+			}
 			if err := core.Load(); err != nil {
 				return fmt.Errorf("loading beans: %w", err)
 			}

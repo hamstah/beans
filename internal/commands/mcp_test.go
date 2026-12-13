@@ -60,9 +60,9 @@ func TestMCPDiscovery(t *testing.T) {
 		readOnly, graphql bool
 		tools             []string
 	}{
-		{"default", false, false, []string{"beans_complete", "beans_next", "beans_search", "beans_show", "beans_start", "beans_update"}},
+		{"default", false, false, []string{"beans_claim", "beans_complete", "beans_next", "beans_search", "beans_show", "beans_start", "beans_update"}},
 		{"read-only", true, false, []string{"beans_next", "beans_search", "beans_show"}},
-		{"opt-in", false, true, []string{"beans_complete", "beans_graphql", "beans_next", "beans_search", "beans_show", "beans_start", "beans_update"}},
+		{"opt-in", false, true, []string{"beans_claim", "beans_complete", "beans_graphql", "beans_next", "beans_search", "beans_show", "beans_start", "beans_update"}},
 		{"read-only graphql", true, true, []string{"beans_graphql", "beans_next", "beans_search", "beans_show"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -178,6 +178,38 @@ func TestMCPGraphQL(t *testing.T) {
 		if result["updateBean"].(map[string]any)["status"] != "completed" {
 			t.Fatal(result)
 		}
+	}
+}
+
+func TestMCPClaim(t *testing.T) {
+	cs, c := connectMCP(t, false, false)
+	b := createQueryTestBean(t, c, "test-work", "Build", "todo")
+	args := map[string]any{"id": "work", "ifMatch": b.ETag()}
+	callMCP(t, cs, "beans_claim", map[string]any{"id": "work"}, "ifMatch")
+	callMCP(t, cs, "beans_claim", map[string]any{"ifMatch": b.ETag()}, "requires a bean ID")
+	callMCP(t, cs, "beans_claim", map[string]any{"id": "", "ifMatch": b.ETag()}, "blank")
+
+	// The incoming blocker is new on disk; the target's own ETag hasn't changed.
+	other := beancore.New(c.Root(), config.DefaultWithPrefix("test-"))
+	defer other.Close()
+	gate := &bean.Bean{ID: "test-gate", Status: "todo", Title: "Gate", Blocking: []string{b.ID}}
+	if err := other.Create(gate); err != nil {
+		t.Fatal(err)
+	}
+	callMCP(t, cs, "beans_claim", args, "not ready")
+	first := callMCP(t, cs, "beans_claim", map[string]any{}, "")["bean"].(map[string]any)
+	if first["id"] != gate.ID || first["status"] != "in-progress" || first["etag"] == gate.ETag() || first["body"] != nil {
+		t.Fatalf("unexpected claim: %v", first)
+	}
+	callMCP(t, cs, "beans_complete", map[string]any{"id": gate.ID, "ifMatch": first["etag"]}, "")
+	second := callMCP(t, cs, "beans_claim", args, "")["bean"].(map[string]any)
+	if second["id"] != b.ID || second["status"] != "in-progress" || second["etag"] == b.ETag() {
+		t.Fatalf("unexpected named claim: %v", second)
+	}
+	callMCP(t, cs, "beans_claim", args, "etag mismatch")
+	callMCP(t, cs, "beans_claim", map[string]any{"id": b.ID, "ifMatch": second["etag"]}, "not ready")
+	if result := callMCP(t, cs, "beans_claim", map[string]any{}, ""); result["bean"] != nil || len(result) != 1 {
+		t.Fatalf("expected empty queue, got %v", result)
 	}
 }
 

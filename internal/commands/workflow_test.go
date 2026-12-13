@@ -31,6 +31,7 @@ func runWorkflow(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	root := &cobra.Command{Use: "beans", SilenceErrors: true, SilenceUsage: true}
 	RegisterNextCmd(root)
+	RegisterClaimCmd(root)
 	RegisterStartCmd(root)
 	RegisterCompleteCmd(root)
 	RegisterScrapCmd(root)

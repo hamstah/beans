@@ -3,9 +3,9 @@
 Use Beans for durable project work and your native plan for temporary steps. Questions and recommendations are read-only.
 Use the requested bean, or search for existing work before creating anything. Start it only when implementing. Keep its checklist current. Complete with a summary only after verification and no unchecked items remain. Leave blocked work open.
 {{if .MCP}}
-Use the available Beans MCP tools. `beans_next` recommends; `beans_search` finds matches; `beans_show` reads details. Pass `id` and the latest `etag` as `ifMatch` to `beans_start`, `beans_update` and `beans_complete`. Use the returned etag for the next edit. On conflict, re-read and reconcile. Respect read-only access.
+Use Beans MCP tools. `beans_next` previews; `beans_search` finds matches; `beans_show` reads details. When implementing, `beans_claim` atomically takes the next ready bean or accepts `id` and `ifMatch` for a specific one. Work only on a successful claim. Use `id` and the latest `etag` as `ifMatch` for `beans_update` and `beans_complete`. Re-read on conflict. Respect read-only access.
 {{- else}}
-Prefer Beans MCP tools when available; pass the latest `etag` as `ifMatch` for writes. Respect read-only access. Otherwise use `beans next --json`, `beans list --json -S "terms"`, `beans show <id> --json`, `beans start <id>`, `beans update <id>` and `beans complete <id> --summary "What changed"`. Use `--if-match` for CLI edits. Re-read on conflict.
+Prefer Beans MCP tools; use `beans_claim` to take ready work and the latest `etag` as `ifMatch` for edits. Respect read-only access. Otherwise use `beans next --json`, `beans list --json -S "terms"`, `beans show <id> --json`, `beans claim [id] --json`, `beans update <id>` and `beans complete <id> --summary "What changed"`. Use `--if-match` for CLI edits. Re-read on conflict.
 {{- if not .Full}}
 For detailed examples, run `beans prime --full`.
 {{- end}}
@@ -27,9 +27,10 @@ OpenCode: Keep the active bean ID and outstanding checks in the compaction summa
 
 ## Finding and updating work
 
-A ready bean has no active blockers, including blockers inherited from ancestors. Drafts, in-progress work and beans with a completed or scrapped status (direct or inherited) are not ready. Starting an explicit ID does not check readiness or grant exclusive ownership.
+Claim only when asked to implement. A ready bean is an unarchived todo with no active blockers or terminal ancestors. Claim the agreed ID with its etag, or omit both to take the next ready bean. If the queue is empty or the claim fails, do not start that work. Claims coordinate agents sharing one Beans directory, not independent worktrees.
 {{if .MCP}}
-- `beans_next` returns a summary under `bean`, or `null` there when nothing is ready. `beans_search` returns `beans` and `total`. For example: `{"query":"login","type":["bug"],"status":["todo"],"limit":10,"offset":0}`.
+- `beans_next` previews and `beans_claim` starts work. Both return `bean` or `null`. `beans_start` sets status without checking readiness; do not use it to bypass a lost claim.
+- `beans_search` returns `beans` and `total`. For example: `{"query":"login","type":["bug"],"status":["todo"],"limit":10,"offset":0}`.
 - Read the body with `beans_show` before replacing it. With `beans_update`, send only changed fields. Use `append` for notes or `body` for a full replacement, not both. Example: `{"id":"abc1","ifMatch":"<etag>","append":"Verified sign-in","addTags":["auth"]}`.
 - Set `parent` to an ID or clear it with an empty string. Use `addBlockedBy` for prerequisites and `addBlocking` for downstream work. Remove links with `removeBlockedBy` or `removeBlocking`.
 - Pass `summary` to `beans_complete` to append a Summary of Changes in the same edit. If a tool is unavailable, report the limitation rather than bypassing it.
@@ -42,7 +43,7 @@ beans milestones --json
 beans list -t bug -s todo --json
 beans show <id> [other-id...] --json
 beans create "Title" -t task -d "Acceptance criteria" -s todo --json
-beans start <id> --if-match <etag> --json
+beans claim <id> --if-match <etag> --json
 beans update <id> --if-match <etag> --body-replace-old "- [ ] Task" --body-replace-new "- [x] Task" --json
 beans update <id> --if-match <etag> --body-append "Verified sign-in" --tag auth --json
 beans complete <id> --if-match <etag> --summary "What changed and how it was verified" --json

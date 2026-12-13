@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 const repo = resolve(import.meta.dir, "../..");
 
-test("OMP remembers successful starts across transports, refreshes on show and forgets finished work", () => {
+test("OMP remembers successful claims and starts across transports and forgets finished work", () => {
 	const cwd = mkdtempSync(join(tmpdir(), "beans-omp-"));
 	const data = join(cwd, ".beans");
 	const runner = ["mise", "-C", repo, "run", "beans", "--", "--beans-path", data];
@@ -36,9 +36,9 @@ test("OMP remembers successful starts across transports, refreshes on show and f
 		writeFileSync(join(cwd, ".omp/mcp.json"), JSON.stringify({
 			mcpServers: { beans: { command: runner[0], args: [...runner.slice(1), "mcp"] } },
 		}));
-		const { id, etag } = JSON.parse(run([...runner, "create", "Private title", "-s", "todo", "--json"])).bean;
+		const { id } = JSON.parse(run([...runner, "create", "Private title", "-s", "todo", "--json"])).bean;
 		const other = JSON.parse(run([...runner, "create", "Unrelated", "-s", "in-progress", "--json"])).bean;
-		turn(true, { name: "bash", arguments: { i: "Starting tracked work", command: `mcp__beans_start ${id} ${etag} && mcp__beans_start ${other.id} stale` } });
+		turn(true, { name: "bash", arguments: { i: "Claiming tracked work", command: `mcp__beans_claim && mcp__beans_start ${other.id} stale` } });
 		const started = JSON.parse(run([...runner, "show", id, "--json"]));
 		expect(started.status).toBe("in-progress");
 		const [restored, afterShow, afterComplete] = turn(false,
@@ -52,7 +52,10 @@ test("OMP remembers successful starts across transports, refreshes on show and f
 		expect(afterShow).toBe("[]");
 		expect(afterComplete).toBe("[]");
 		expect(JSON.parse(run([...runner, "show", id, "--json"])).status).toBe("completed");
-		expect(turn(false)).toEqual(["[]"]);
+		expect(turn(false, { name: "mcp__beans_claim", arguments: {} })).toEqual(["[]", "[]"]);
+		const manual = JSON.parse(run([...runner, "create", "Manual start", "-s", "todo", "--json"])).bean;
+		turn(false, { name: "mcp__beans_start", arguments: { id: manual.id, ifMatch: manual.etag } });
+		expect(turn(false)[0]).toContain(manual.id);
 	} catch (error) {
 		console.error(trace);
 		throw error;

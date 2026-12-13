@@ -3,6 +3,7 @@ package beangraph
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/hamstah/beans/pkg/bean"
 	"github.com/hamstah/beans/pkg/beancore"
@@ -46,6 +47,14 @@ func (r *CoreResolver) CreateBean(ctx context.Context, input model.CreateBeanInp
 		return nil, err
 	}
 	return b, nil
+}
+
+// ClaimBean starts a ready bean. Only an omitted ID requests queue selection.
+func (r *CoreResolver) ClaimBean(ctx context.Context, id, ifMatch *string) (*bean.Bean, error) {
+	if id != nil && strings.TrimSpace(*id) == "" {
+		return nil, fmt.Errorf("bean ID cannot be blank")
+	}
+	return r.Core.Claim(ctx, id, ifMatch)
 }
 
 // UpdateBean applies scalar fields, body edits and relationships as one mutation.

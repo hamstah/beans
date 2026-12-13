@@ -65,6 +65,18 @@ type writeArgs struct {
 	IfMatch string `json:"ifMatch" jsonschema:"Latest bean etag; re-read on conflict"`
 }
 
+type claimArgs struct {
+	ID      *string `json:"id,omitempty" jsonschema:"Omit to claim the next ready bean"`
+	IfMatch *string `json:"ifMatch,omitempty" jsonschema:"Current etag; required with id only"`
+}
+
+func queueResult(b *bean.Bean) map[string]any {
+	if b == nil {
+		return map[string]any{"bean": nil}
+	}
+	return map[string]any{"bean": summarizeBean(b)}
+}
+
 type completeArgs struct {
 	writeArgs
 	Summary string `json:"summary,omitempty" jsonschema:"Appended as a Summary of Changes section"`
@@ -105,18 +117,11 @@ func newMCPServer(c *beancore.Core, readOnly, enableGraphQL bool) *mcp.Server {
 	r := &beangraph.CoreResolver{Core: c}
 	s := mcp.NewServer(&mcp.Implementation{Name: "beans", Version: version.Version}, nil)
 	addMCPTool(s, "beans_next", "Get the highest-priority ready bean summary, or null. Does not start work.", true, func(ctx context.Context, _ struct{}) (any, error) {
-		b, err := nextBean(ctx, r)
+		b, err := r.NextBean(ctx)
 		if err != nil {
 			return nil, err
 		}
-		var result struct {
-			Bean *beanSummary `json:"bean"`
-		}
-		if b != nil {
-			summary := summarizeBean(b)
-			result.Bean = &summary
-		}
-		return result, nil
+		return queueResult(b), nil
 	})
 	addMCPTool(s, "beans_search", "Search or list bean summaries with etags, without bodies.", true, func(ctx context.Context, in searchArgs) (any, error) {
 		if in.Limit == 0 {
@@ -162,7 +167,17 @@ func newMCPServer(c *beancore.Core, readOnly, enableGraphQL bool) *mcp.Server {
 		}
 		return summarizeBean(b), nil
 	}
-	addMCPTool(s, "beans_start", "Mark the specified bean in-progress and return its new etag.", false, func(ctx context.Context, in writeArgs) (any, error) {
+	addMCPTool(s, "beans_claim", "Atomically start the next ready bean, or a specific id with ifMatch. Returns {bean: summary or null}.", false, func(ctx context.Context, in claimArgs) (any, error) {
+		if in.ID != nil && (in.IfMatch == nil || *in.IfMatch == "") {
+			return nil, errors.New("ifMatch is required with id; call beans_show first")
+		}
+		b, err := r.ClaimBean(ctx, in.ID, in.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return queueResult(b), nil
+	})
+	addMCPTool(s, "beans_start", "Set an explicit ID in-progress without checking readiness. Use beans_claim to compete for ready work.", false, func(ctx context.Context, in writeArgs) (any, error) {
 		status := "in-progress"
 		return update(ctx, in, model.UpdateBeanInput{Status: &status})
 	})

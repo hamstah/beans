@@ -42,6 +42,14 @@ func (r *CoreResolver) Beans(ctx context.Context, filter *model.BeanFilter) ([]*
 	return result, nil
 }
 
+// NextBean previews the same ready queue used by ClaimBean without reserving work.
+func (r *CoreResolver) NextBean(ctx context.Context) (*bean.Bean, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return r.Core.NextReady(), nil
+}
+
 // ProjectName returns the configured project name.
 func (r *CoreResolver) ProjectName(ctx context.Context) (string, error) {
 	cfg := r.Core.Config()

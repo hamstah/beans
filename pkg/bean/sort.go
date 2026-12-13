@@ -1,9 +1,34 @@
 package bean
 
 import (
+	"cmp"
 	"sort"
 	"strings"
 )
+
+// PriorityComparator orders by configured priority (default normal), then ID.
+func PriorityComparator(names []string) func(a, b *Bean) int {
+	order := make(map[string]int, len(names))
+	normal := len(names)
+	for i, name := range names {
+		order[name] = i
+		if name == "normal" {
+			normal = i
+		}
+	}
+	rank := func(priority string) int {
+		if i, ok := order[priority]; ok {
+			return i
+		}
+		return normal
+	}
+	return func(a, b *Bean) int {
+		if byPriority := cmp.Compare(rank(a.Priority), rank(b.Priority)); byPriority != 0 {
+			return byPriority
+		}
+		return strings.Compare(a.ID, b.ID)
+	}
+}
 
 // SortByStatusPriorityAndType sorts beans by status order, then priority, then type, then title.
 // This is the default sorting used by both CLI and TUI.

@@ -1,13 +1,11 @@
 package commands
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/hamstah/beans/internal/output"
 	"github.com/hamstah/beans/internal/ui"
@@ -104,10 +102,6 @@ Search Syntax (--search/-S):
 			filter.IsBlocked = &listIsBlocked
 		}
 
-		if listReady {
-			applyReadyFilter(filter)
-		}
-
 		// Execute query via core resolver
 		resolver := &beangraph.CoreResolver{Core: core}
 		beans, err := resolver.Beans(context.Background(), filter)
@@ -115,6 +109,9 @@ Search Syntax (--search/-S):
 			return fmt.Errorf("querying beans: %w", err)
 		}
 
+		if listReady {
+			beans = slices.DeleteFunc(beans, func(b *bean.Bean) bool { return !core.IsReady(b.ID) })
+		}
 		// Sort beans
 		sortBeans(beans, listSort, cfg)
 
@@ -194,39 +191,6 @@ Search Syntax (--search/-S):
 	},
 }
 
-// applyReadyFilter accounts for both direct and inherited blockers and terminal statuses.
-func applyReadyFilter(filter *model.BeanFilter) {
-	isBlocked := false
-	excludeImplicitTerminal := true
-	filter.IsBlocked = &isBlocked
-	filter.ExcludeStatus = append(filter.ExcludeStatus, "in-progress", "completed", "scrapped", "draft")
-	filter.ExcludeImplicitTerminal = &excludeImplicitTerminal
-}
-
-// priorityComparator orders by configured priority (default normal), then ID.
-func priorityComparator(names []string) func(a, b *bean.Bean) int {
-	order := make(map[string]int, len(names))
-	normal := len(names)
-	for i, name := range names {
-		order[name] = i
-		if name == "normal" {
-			normal = i
-		}
-	}
-	rank := func(priority string) int {
-		if i, ok := order[priority]; ok {
-			return i
-		}
-		return normal
-	}
-	return func(a, b *bean.Bean) int {
-		if byPriority := cmp.Compare(rank(a.Priority), rank(b.Priority)); byPriority != 0 {
-			return byPriority
-		}
-		return strings.Compare(a.ID, b.ID)
-	}
-}
-
 func sortBeans(beans []*bean.Bean, sortBy string, cfg *config.Config) {
 	statusNames := cfg.StatusNames()
 	priorityNames := cfg.PriorityNames()
@@ -273,7 +237,7 @@ func sortBeans(beans []*bean.Bean, sortBy string, cfg *config.Config) {
 			return beans[i].ID < beans[j].ID
 		})
 	case "priority":
-		slices.SortFunc(beans, priorityComparator(priorityNames))
+		slices.SortFunc(beans, bean.PriorityComparator(priorityNames))
 	case "id":
 		sort.Slice(beans, func(i, j int) bool {
 			return beans[i].ID < beans[j].ID

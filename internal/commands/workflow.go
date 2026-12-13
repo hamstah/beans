@@ -1,10 +1,8 @@
 package commands
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/hamstah/beans/internal/output"
@@ -16,16 +14,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func nextBean(ctx context.Context, resolver *beangraph.CoreResolver) (*bean.Bean, error) {
-	filter := &model.BeanFilter{}
-	applyReadyFilter(filter)
-	ready, err := resolver.Beans(ctx, filter)
-	if err != nil || len(ready) == 0 {
-		return nil, err
-	}
-	return slices.MinFunc(ready, priorityComparator(resolver.Core.Config().PriorityNames())), nil
-}
-
 func RegisterNextCmd(root *cobra.Command) {
 	var jsonOutput bool
 	cmd := &cobra.Command{
@@ -33,7 +21,8 @@ func RegisterNextCmd(root *cobra.Command) {
 		Short: "Show the highest-priority bean ready to start",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			b, err := nextBean(cmd.Context(), &beangraph.CoreResolver{Core: core})
+			resolver := &beangraph.CoreResolver{Core: core}
+			b, err := resolver.NextBean(cmd.Context())
 			if err != nil {
 				return cmdError(jsonOutput, output.ErrValidation, "querying beans: %v", err)
 			}
@@ -79,6 +68,46 @@ func (f *statusFlags) update(cmd *cobra.Command, id, status string, bodyMod *mod
 	return b, nil
 }
 
+func RegisterClaimCmd(root *cobra.Command) {
+	var flags statusFlags
+	cmd := &cobra.Command{
+		Use:   "claim [id]",
+		Short: "Atomically start a ready bean, defaulting to the highest-priority one",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var id, match *string
+			if len(args) == 1 {
+				id = &args[0]
+			}
+			if cmd.Flags().Changed("if-match") {
+				match = &flags.ifMatch
+			}
+			resolver := &beangraph.CoreResolver{Core: core}
+			b, err := resolver.ClaimBean(cmd.Context(), id, match)
+			if errors.Is(err, beancore.ErrNotFound) {
+				return cmdError(flags.json, output.ErrNotFound, "bean not found: %s", args[0])
+			}
+			if errors.Is(err, beancore.ErrNotReady) {
+				return cmdError(flags.json, output.ErrConflict, "%v", err)
+			}
+			if err != nil {
+				return mutationError(flags.json, err)
+			}
+			if b == nil {
+				const empty = "No beans ready to claim."
+				if flags.json {
+					return output.SuccessMessage(empty)
+				}
+				fmt.Fprintln(styledOutput(cmd), ui.Muted.Render(empty))
+				return nil
+			}
+			return flags.confirm(cmd, b, "Claimed")
+		},
+	}
+	flags.bind(cmd)
+	root.AddCommand(cmd)
+}
+
 func RegisterStartCmd(root *cobra.Command) {
 	var flags statusFlags
 	cmd := &cobra.Command{
@@ -114,6 +143,10 @@ func (f *statusFlags) finish(cmd *cobra.Command, id, status, action string, note
 	if err != nil {
 		return err
 	}
+	return f.confirm(cmd, b, action)
+}
+
+func (f *statusFlags) confirm(cmd *cobra.Command, b *bean.Bean, action string) error {
 	if f.json {
 		return output.Success(b, action+" "+b.ID+": "+b.Title)
 	}
