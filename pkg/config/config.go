@@ -346,20 +346,27 @@ func (c *Config) Save(dir string) error {
 		targetDir = dir
 	}
 	path := filepath.Join(targetDir, ConfigFileName)
+	data, err := c.YAML()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0644)
+}
 
+// YAML renders the commented configuration without writing an existing file.
+func (c *Config) YAML() ([]byte, error) {
 	doc := c.toYAMLNode()
 
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(4)
 	if err := enc.Encode(doc); err != nil {
-		return fmt.Errorf("encoding config: %w", err)
+		return nil, fmt.Errorf("encoding config: %w", err)
 	}
 	if err := enc.Close(); err != nil {
-		return fmt.Errorf("closing encoder: %w", err)
+		return nil, fmt.Errorf("closing encoder: %w", err)
 	}
-
-	return os.WriteFile(path, buf.Bytes(), 0644)
+	return buf.Bytes(), nil
 }
 
 // toYAMLNode builds a yaml.Node document tree with inline comments.

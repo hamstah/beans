@@ -39,7 +39,7 @@ Want to build without installing? See [Building from source](#building-from-sour
 
 ## Quick start
 
-Switch to the **project you want to track**, not the Beans source checkout. Run `beans init` once in its root:
+Switch to the **project you want to track**, not the Beans source checkout. In its root:
 
 ```sh
 beans init
@@ -48,7 +48,7 @@ beans list --tag maps
 beans-tui
 ```
 
-Commit `.beans.yml` and `.beans/` with your project. The configuration sets the ID prefix, default issue type and status, and web server port. If you already have beans, skip `init`.
+Commit `.beans.yml` and `.beans/` with your project. The configuration sets the ID prefix, default issue type and status, and web server port. Rerunning `beans init` creates missing files and adds the conversation log ignore rule without resetting your configuration or issues. To [set up a coding agent](#coding-agents) at the same time, use `beans init --agent omp` or choose another client below.
 
 | Task | Command |
 | --- | --- |
@@ -67,15 +67,19 @@ Commit `.beans.yml` and `.beans/` with your project. The configuration sets the 
 
 Replace `<id>` with an ID from `beans list`. Use `beans roadmap` to generate a Markdown roadmap from milestones and epics, or `beans graphql --help` for custom queries.
 
-`beans next --json` previews one bean or `null`. For parallel agents, use `beans claim --json` to select and mark the highest-priority ready todo `in-progress` in one operation. Read the result from `bean`; an empty queue returns success with no `bean`. To claim a specific recommendation, use `beans claim <id> --if-match <etag>`. A stale, blocked, archived or already-started bean returns a conflict without selecting a different issue.
+### Claim work in parallel
 
-Claims coordinate processes sharing the **same `.beans` directory**. Claim before splitting into separate worktrees. This is a status transition, not a lease: `beans start` can still set status manually, and editors or independent checkouts don't participate in the lock. To put abandoned work back in the queue, set its status to `todo` using the current ETag.
+`beans next --json` previews one bean or `null`. `beans claim --json` selects the highest-priority ready todo and marks it `in-progress` in one operation. Read the result from `bean`; an empty queue returns success with no `bean`. To claim a specific recommendation, use `beans claim <id> --if-match <etag>`. A stale, blocked, archived or already-started bean returns a conflict without selecting a different issue.
 
-`start`, `complete` and `scrap` support `--if-match` and `--json`. Use `--summary -` or `--reason -` to read from standard input. `scrap` requires a nonblank reason and appends it under `## Reasons for Scrapping` in the same edit as the status change.
+Claim **before splitting into separate worktrees**. Only processes sharing the same `.beans/` directory coordinate claims. `beans start` sets the status manually without checking readiness.
 
-`beans progress` counts all unarchived beans. `--parent <id>` counts only direct children, so an epic under a milestone counts once, not once per task. `beans milestones` uses the same calculation and hides completed and scrapped milestones unless you pass `--all`. Scrapped children count toward the total but not as completed. Both reports support `--json`.
+A crash releases the write lock, but a saved claim stays `in-progress`. Once you’ve confirmed the work is abandoned, get the current `etag` with `beans show <id> --json` and run `beans update <id> --status todo --if-match <etag>`.
 
-The CLI and GraphQL mutations accept nonblank titles of up to 1,000 characters and Markdown bodies of up to 1 MiB, including appended notes. Tags start with a lowercase letter and use lowercase letters, digits and single hyphens. Custom ID prefixes accept letters and digits separated by single hyphens, with an optional trailing hyphen (for example `beans-`).
+### CLI details
+
+- **Status changes:** `start`, `complete` and `scrap` support `--if-match` and `--json`. Use `--summary -` or `--reason -` to read from standard input. `scrap` requires a nonblank reason and appends it under `## Reasons for Scrapping` in the same edit.
+- **Progress:** `beans progress` counts all unarchived beans. `--parent <id>` counts only direct children, so an epic under a milestone counts once, not once per task. `beans milestones` uses the same calculation and hides completed and scrapped milestones unless you pass `--all`. Both reports support `--json`.
+- **Input limits:** CLI and GraphQL mutations accept nonblank titles of up to 1,000 characters and Markdown bodies of up to 1 MiB, including appended notes. Tags start with a lowercase letter and use lowercase letters, digits and single hyphens. Custom ID prefixes accept letters and digits separated by single hyphens, with an optional trailing hyphen (for example `beans-`).
 
 ### Open another project
 
@@ -165,99 +169,21 @@ See the [frontend guide](frontend/README.md) to work on the SvelteKit UI.
 
 ## Coding agents
 
-`beans prime` prints a short workflow for tracking project work without replacing the agent’s own plan. It prefers available Beans MCP tools and gives CLI alternatives. Add an agent name for guidance specific to [OMP](#omp-oh-my-pi), [Codex](#codex), [Claude Code](#claude-code) or [OpenCode](#opencode).
+Agent setup is optional and project-local. Run it in a new or existing project. Repeat `--agent` to configure multiple clients, for example `beans init --agent omp --agent codex`.
 
-```sh
-beans prime                   # Shared workflow
-beans prime omp --mcp         # MCP tools only, no CLI recipes
-beans prime codex --full      # On-demand examples, relationships and field values
-beans prime claude --mcp --full
-```
+| Setup guide | Command | What it adds |
+| --- | --- | --- |
+| [OMP (Oh My Pi)](docs/agents/omp.md) | `beans init --agent omp` | MCP, a workflow instruction and active bean reminders |
+| [Codex](docs/agents/codex.md) | `beans init --agent codex` | MCP and a session hook |
+| [Claude Code](docs/agents/claude-code.md) | `beans init --agent claude` | MCP and a session hook |
+| [OpenCode](docs/agents/opencode.md) | `beans init --agent opencode` | MCP and the prompt plugin |
+| [Warp](docs/agents/warp.md) | `beans init --agent warp` | Read-only MCP; enable it in Warp |
 
-`--mcp` selects instructions, not a connection. Use it when the client has the [Beans MCP server](#mcp-server) enabled. Neither mode includes a GraphQL schema. Outside a project with `.beans.yml`, `prime` stays silent unless `--config`, `--beans-path` or `BEANS_PATH` is set.
+Rerun the same command to repair missing setup. Existing `beans` servers, custom extensions and unrelated settings are preserved. Review the files and approve any project hooks or servers in your client. `--beans-path` initializes a data directory only; run `--agent` from the project root without path overrides.
 
-Once set up, try asking: “Which unblocked bug should we tackle next? Show me the bean and its dependencies before editing anything.”
+For CLI-only use, run `beans prime` for short workflow instructions. `beans prime --mcp` prints instructions for the [local MCP server](docs/agents/mcp.md); it doesn’t start the server.
 
-### MCP server
-
-For agents that support [MCP](https://modelcontextprotocol.io/), use `beans mcp` instead of injecting the entire usage guide. The client starts a local stdio process in your project or worktree. No `beans-serve` process or network port is needed. If the client starts elsewhere, pass `--config /absolute/path/to/.beans.yml` or `--beans-path /absolute/path/to/.beans`.
-
-For OMP (`.omp/mcp.json`) or Claude Code (`.mcp.json`):
-
-```json
-{
-  "mcpServers": {
-    "beans": { "command": "beans", "args": ["mcp"] }
-  }
-}
-```
-
-For Codex (`.codex/config.toml` in a trusted project):
-
-```toml
-[mcp_servers.beans]
-command = "beans"
-args = ["mcp"]
-```
-
-- `beans_next` returns the highest-priority ready summary under `bean`, or `null` there if none are ready. It does not claim work.
-- `beans_claim` with `{}` claims the next ready bean. Pass both `id` and `ifMatch` to claim a specific one. It returns the updated summary under `bean`, or `null` for an empty queue. On a conflict, do not start that work. OMP tracks successful claims just like starts.
-- `beans_search` accepts a full-text `query`, arrays of `status`, `type` or `tags`, and `offset` and `limit` (default 10, maximum 50). Use `beans_show` with a short or full `id` for details.
-- `beans_start`, `beans_update` and `beans_complete` require `id` and `ifMatch` (the latest `etag`), even if the CLI allows unconditional edits. Each returns a fresh summary. Re-read and reconcile conflicts rather than blindly retrying. `beans_complete` can append a `summary` in the same edit.
-
-Use `beans mcp --read-only` to omit the write tools. Add `--graphql` only if you need custom selections: `beans_graphql` takes `query`, optional `variables` and `operationName`. It supports `bean`, `beans` and, unless read-only, `updateBean` with `input.ifMatch`. Inspect one type on demand, e.g. `{ __type(name: "Bean") { fields { name } } }`. Full schema dumps and web-only operations aren't exposed.
-
-### OMP (Oh My Pi)
-
-Start OMP from the project root. In this checkout, `.omp/mcp.json` launches the server from source and [`.omp/extensions/beans.ts`](.omp/extensions/beans.ts) remembers the beans you start through MCP. For another project, configure the [MCP server](#mcp-server) as `beans`, copy the extension into `.omp/extensions/`, then restart OMP.
-
-After a resume, branch switch or compaction, the main agent gets a reminder to re-read the active IDs with `beans_show`. The extension stores only IDs in the session, not bodies or ETags. It ignores failed writes, subagents and work started elsewhere. Reading a bean dismisses its reminder; leaving `in-progress` through MCP removes it from the active set. `/clear` forgets the set without changing any bean.
-
-To also append the workflow without replacing [OMP’s system prompt](https://github.com/can1357/oh-my-pi/blob/main/docs/system-prompt-customization.md):
-
-```sh
-omp --append-system-prompt "$(beans prime omp --mcp)"
-```
-
-Omit `--mcp` if you use the CLI. Alternatively, add `Run beans prime omp before implementing tracked work.` to your existing project instructions. OMP’s default [tool command routing](https://github.com/can1357/oh-my-pi/blob/main/docs/rpc.md) can display an MCP call as a command such as `mcp__beans_next`; this still calls the connected server.
-
-### Codex
-
-Add `Run beans prime codex before implementing tracked work.` to your project’s `AGENTS.md`. Append `--mcp` to the command for MCP-only guidance.
-
-Alternatively, to load the instructions automatically when Codex starts or resumes a session and after compaction, merge this [hook](https://developers.openai.com/codex/hooks/) into your project’s `.codex/hooks.json`:
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "beans prime codex" }] }
-    ]
-  }
-}
-```
-
-In a trusted project, open `/hooks` in the Codex CLI to review and trust the hook, then start a new session.
-
-### Claude Code
-
-Add `Run beans prime claude before implementing tracked work.` to `CLAUDE.md`, or merge this hook into `.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "beans prime claude" }] }
-    ]
-  }
-}
-```
-
-The [SessionStart hook](https://code.claude.com/docs/en/hooks#sessionstart) also runs after compaction. Use `beans prime claude --mcp` for MCP-only guidance. Use either the hook or the [Claude plugin](extras/claude/plugins/beans-prime/README.md), not both.
-
-### OpenCode
-
-Add `Run beans prime opencode before implementing tracked work.` to `AGENTS.md`, or copy [beans-prime.ts](.opencode/plugin/beans-prime.ts) to `.opencode/plugin/`. The plugin adds `beans prime opencode` output to the system prompt and compaction context when `beans` is on `PATH` and the project has `.beans.yml`.
+Try asking: “Which unblocked bug should we tackle next? Show me the issue and its dependencies without claiming it.”
 
 ## Upgrading
 
