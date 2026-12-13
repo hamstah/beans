@@ -2,7 +2,9 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/hamstah/beans/internal/output"
@@ -102,7 +104,11 @@ var createCmd = &cobra.Command{
 		resolver := &beangraph.CoreResolver{Core: core}
 		b, err := resolver.CreateBean(context.Background(), input)
 		if err != nil {
-			return cmdError(createJSON, output.ErrFileError, "failed to create bean: %v", err)
+			var pathErr *os.PathError
+			if errors.As(err, &pathErr) {
+				return cmdError(createJSON, output.ErrFileError, "failed to create bean: %v", err)
+			}
+			return mutationError(createJSON, err)
 		}
 
 		if createJSON {

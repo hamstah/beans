@@ -1,21 +1,18 @@
 ---
 # beans-26we
 title: Fix TOCTOU race in GraphQL mutation validation
-status: todo
+status: completed
 type: bug
 priority: high
 created_at: 2026-03-14T15:06:18Z
-updated_at: 2026-03-14T15:06:18Z
+updated_at: 2026-12-13T00:36:48Z
 parent: beans-5txp
 ---
 
-Resolver mutations call Get() (returns a copy outside the lock), run validations, then call Update() (acquires the lock). Between Get and Update, another goroutine can modify the bean, making validations stale. The ETag check in Update() catches conflicts but validators could pass on state that's no longer valid.
+`CoreResolver.UpdateBean` in `pkg/beangraph/mutations.go` copies the live bean before applying edits (02ae7c4). That prevents failed edits from leaking into memory. Relationship validation still runs before `Core.Update` acquires its write lock in `pkg/beancore/core.go`.
 
-## Proposed Fix
+Test concurrent edits to related beans, such as two parent changes that would form a cycle together. Verify that only a consistent graph can be committed. Keep the existing ETag check for edits to the same bean; it does not cover changes to a different bean.
 
-Move validation inside Update() under the lock, or introduce a CompareAndSwap-style method that validates + updates atomically.
+## Summary of Changes
 
-## Affected Files
-
-- internal/graph/schema.resolvers.go (lines ~240-356)
-- pkg/beancore/core.go (Update method)
+Relationship edits now validate and publish under the core write lock. Tests cover opposing edges, mixed-direction cycles, concurrent parent type changes and independent additions.

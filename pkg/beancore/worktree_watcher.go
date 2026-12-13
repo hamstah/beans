@@ -114,13 +114,20 @@ func (c *Core) loadWorktreeBeansInitial(wt *worktreeWatcher) {
 
 		// Only load and link if the bean differs from the main version.
 		// Worktrees branch from main, so most beans are identical copies.
-		if existing, exists := c.beans[newBean.ID]; exists {
-			if existing.ETag() == newBean.ETag() {
-				continue // Same content as main — skip
+		if existing := c.beans[newBean.ID]; existing != nil {
+			version := newBean.RenderedETag()
+			if existing.RenderedETag() == version {
+				continue // Keep the current owner of an identical copy.
+			}
+			if c.dirty[newBean.ID] {
+				mainBean, _ := c.loadMainBeanLocked(newBean.ID)
+				if mainBean != nil && mainBean.RenderedETag() == version {
+					continue
+				}
 			}
 		}
 
-		c.beans[newBean.ID] = newBean
+		c.setBeanLocked(newBean)
 		c.dirty[newBean.ID] = true
 		c.worktreeLinks[newBean.ID] = wt.worktreePath
 
@@ -248,100 +255,28 @@ func (c *Core) handleWorktreeChanges(wt *worktreeWatcher, changes map[string]fsn
 	var events []BeanEvent
 
 	for path, op := range changes {
-		isDelete := op&fsnotify.Remove != 0 || op&fsnotify.Rename != 0
-		isCreateOrWrite := op&fsnotify.Create != 0 || op&fsnotify.Write != 0
-
-		if isDelete && !isCreateOrWrite {
-			// File was deleted in the worktree. Either revert to the
-			// main-repo version or remove the bean from runtime.
-			filename := filepath.Base(path)
-			id, _ := bean.ParseFilename(filename)
-			if id == "" {
-				continue
-			}
-
-			// Try to load from the main .beans/ directory.
-			// The filename may differ (different slug), so search by ID.
-			mainPath := c.findMainBeanFile(id)
-			if mainPath != "" {
-				mainBean, err := c.loadBeanFrom(mainPath, c.root)
-				if err != nil {
-					continue
-				}
-				// Bean exists in main — revert to that version
-				c.beans[id] = mainBean
-				delete(c.dirty, id)
-				delete(c.worktreeLinks, id)
-
-				if c.searchIndex != nil {
-					_ = c.searchIndex.IndexBean(mainBean)
-				}
-
-				events = append(events, BeanEvent{
-					Type:   EventUpdated,
-					Bean:   mainBean,
-					BeanID: id,
-				})
-			} else if _, existed := c.beans[id]; existed {
-				// Bean was worktree-only — remove from runtime
-				delete(c.beans, id)
-				delete(c.dirty, id)
-				delete(c.worktreeLinks, id)
-
-				if c.searchIndex != nil {
-					_ = c.searchIndex.DeleteBean(id)
-				}
-
-				events = append(events, BeanEvent{
-					Type:   EventDeleted,
-					BeanID: id,
-				})
-			}
+		if op&(fsnotify.Create|fsnotify.Write) == 0 {
 			continue
 		}
-
-		if !isCreateOrWrite {
-			continue
-		}
-
-		// Check the file still exists (handles rapid create+delete)
-		if _, err := os.Stat(path); os.IsNotExist(err) {
-			continue
-		}
-
 		newBean, err := c.loadBeanFrom(path, wt.beansDir)
 		if err != nil {
-			c.logWarn("failed to load worktree bean from %s: %v", path, err)
+			if !os.IsNotExist(err) {
+				c.logWarn("failed to load worktree bean from %s: %v", path, err)
+			}
 			continue
 		}
 
-		// Compare against the main repo's version on disk.
-		// If they match (e.g. after a rebase), don't link — this bean
-		// isn't actually modified in the worktree.
-		mainPath := c.findMainBeanFile(newBean.ID)
-		if mainPath != "" {
-			mainBean, mainErr := c.loadBeanFrom(mainPath, c.root)
-			if mainErr == nil && mainBean.ETag() == newBean.ETag() {
-				// Worktree version matches main — clear any stale link
-				if _, wasLinked := c.worktreeLinks[newBean.ID]; wasLinked {
-					c.beans[newBean.ID] = mainBean
-					delete(c.dirty, newBean.ID)
-					delete(c.worktreeLinks, newBean.ID)
-					if c.searchIndex != nil {
-						_ = c.searchIndex.IndexBean(mainBean)
-					}
-					events = append(events, BeanEvent{
-						Type:   EventUpdated,
-						Bean:   mainBean,
-						BeanID: newBean.ID,
-					})
-				}
-				continue
+		// A rebase may have made this copy identical to main.
+		mainBean, _ := c.loadMainBeanLocked(newBean.ID)
+		if mainBean != nil && mainBean.RenderedETag() == newBean.RenderedETag() {
+			if c.worktreeLinks[newBean.ID] == wt.worktreePath {
+				events = append(events, c.restoreMainBeanLocked(mainBean))
 			}
+			continue
 		}
 
 		_, existed := c.beans[newBean.ID]
-		c.beans[newBean.ID] = newBean
+		c.setBeanLocked(newBean)
 		c.dirty[newBean.ID] = true // Mark as dirty — came from worktree, not persisted to main
 		c.worktreeLinks[newBean.ID] = wt.worktreePath
 
@@ -367,6 +302,42 @@ func (c *Core) handleWorktreeChanges(wt *worktreeWatcher, changes map[string]fsn
 		}
 	}
 
+	// As in the main watcher, apply moves before their old-path removals.
+	for path, op := range changes {
+		if op&(fsnotify.Remove|fsnotify.Rename) == 0 {
+			continue
+		}
+		id, _ := bean.ParseFilename(filepath.Base(path))
+		b := c.beans[id]
+		if b == nil || c.worktreeLinks[id] != wt.worktreePath {
+			continue
+		}
+		if c.dirty[id] && filepath.Join(wt.beansDir, b.Path) != filepath.Clean(path) {
+			continue // A newer worktree copy has taken over.
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			continue
+		}
+
+		mainBean, err := c.loadMainBeanLocked(id)
+		if err != nil {
+			c.logWarn("failed to restore main bean %s: %v", id, err)
+			continue
+		}
+		if mainBean != nil {
+			events = append(events, c.restoreMainBeanLocked(mainBean))
+		} else {
+			// Bean was worktree-only — remove from runtime.
+			c.removeBeanLocked(id)
+			delete(c.dirty, id)
+			delete(c.worktreeLinks, id)
+			if c.searchIndex != nil {
+				_ = c.searchIndex.DeleteBean(id)
+			}
+			events = append(events, BeanEvent{Type: EventDeleted, BeanID: id})
+		}
+	}
+
 	c.mu.Unlock()
 
 	// Fan out events to subscribers
@@ -379,24 +350,30 @@ func (c *Core) handleWorktreeChanges(wt *worktreeWatcher, changes map[string]fsn
 	}
 }
 
-// findMainBeanFile searches the main .beans/ directory for a file matching the
-// given bean ID. Returns the full path or empty string if not found.
-// Must be called with c.mu held.
-func (c *Core) findMainBeanFile(id string) string {
-	entries, err := os.ReadDir(c.root)
-	if err != nil {
-		return ""
+// loadMainBeanLocked reads the indexed main file, never the dirty copy's path.
+// A worktree event can arrive before the corresponding main deletion.
+func (c *Core) loadMainBeanLocked(id string) (*bean.Bean, error) {
+	path, ok := c.mainPaths[id]
+	if !ok {
+		return nil, nil
 	}
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
-			continue
-		}
-		fileID, _ := bean.ParseFilename(entry.Name())
-		if fileID == id {
-			return filepath.Join(c.root, entry.Name())
-		}
+	b, err := c.loadBean(filepath.Join(c.root, path))
+	if os.IsNotExist(err) {
+		delete(c.mainPaths, id)
+		return nil, nil
 	}
-	return ""
+	return b, err
+}
+
+// restoreMainBeanLocked drops the worktree override after a deletion or rebase.
+func (c *Core) restoreMainBeanLocked(b *bean.Bean) BeanEvent {
+	c.setBeanLocked(b)
+	delete(c.dirty, b.ID)
+	delete(c.worktreeLinks, b.ID)
+	if c.searchIndex != nil {
+		_ = c.searchIndex.IndexBean(b)
+	}
+	return BeanEvent{Type: EventUpdated, Bean: b, BeanID: b.ID}
 }
 
 // loadBeanFrom reads and parses a bean file, calculating its relative path from the given root.

@@ -140,6 +140,8 @@ type Bean struct {
 	Slug string `yaml:"-" json:"slug,omitempty"`
 	// Path is the relative path from .beans/ root (e.g., "epic-auth/abc123-login.md").
 	Path string `yaml:"-" json:"path"`
+	// SourceETag identifies the original file before load-time defaults or formatting.
+	SourceETag string `yaml:"-" json:"-"`
 
 	// Front matter fields
 	Title     string     `yaml:"title" json:"title"`
@@ -271,10 +273,16 @@ func (b *Bean) Render() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// ETag returns a hash of the bean's rendered content for optimistic concurrency control.
-// Uses FNV-1a 64-bit hash, producing a 16-character hex string.
-// Returns "0000000000000000" if rendering fails (should never happen for valid beans).
+// ETag identifies the version from which this snapshot was read.
 func (b *Bean) ETag() string {
+	if b.SourceETag != "" {
+		return b.SourceETag
+	}
+	return b.RenderedETag()
+}
+
+// RenderedETag compares normalized content, independent of file formatting.
+func (b *Bean) RenderedETag() string {
 	content, err := b.Render()
 	if err != nil {
 		// Return a sentinel value that will never match a real ETag,

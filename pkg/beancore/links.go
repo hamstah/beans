@@ -55,31 +55,9 @@ func (c *Core) FindIncomingLinks(targetID string) []IncomingLink {
 	defer c.mu.RUnlock()
 
 	var result []IncomingLink
-	for _, b := range c.beans {
-		// Check parent link
-		if b.Parent == targetID {
-			result = append(result, IncomingLink{
-				FromBean: b,
-				LinkType: "parent",
-			})
-		}
-		// Check blocking links
-		for _, blocked := range b.Blocking {
-			if blocked == targetID {
-				result = append(result, IncomingLink{
-					FromBean: b,
-					LinkType: "blocking",
-				})
-			}
-		}
-		// Check blocked_by links (inverse: if A has blocked_by B, then B links to A)
-		for _, blocker := range b.BlockedBy {
-			if blocker == targetID {
-				result = append(result, IncomingLink{
-					FromBean: b,
-					LinkType: "blocked_by",
-				})
-			}
+	for ref, count := range c.incoming[targetID] {
+		for range count {
+			result = append(result, IncomingLink{FromBean: c.beans[ref.id], LinkType: ref.kind})
 		}
 	}
 	return result
@@ -329,41 +307,32 @@ func canonicalCycleKey(path []string) string {
 func (c *Core) RemoveLinksTo(targetID string) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.removeLinksToLocked(targetID)
+}
 
+func (c *Core) removeLinksToLocked(targetID string) (int, error) {
 	removed := 0
-	for _, b := range c.beans {
-		changed := false
-
-		// Remove parent link
+	// Publishing the replacement removes all of this source's entries
+	// from the bucket being ranged over, including other link types.
+	for ref := range c.incoming[targetID] {
+		b := *c.beans[ref.id]
+		n := len(b.Blocking) + len(b.BlockedBy)
 		if b.Parent == targetID {
 			b.Parent = ""
-			changed = true
-			removed++
+			n++
 		}
-
-		// Remove blocking links
-		originalBlockingLen := len(b.Blocking)
-		b.RemoveBlocking(targetID)
-		if len(b.Blocking) < originalBlockingLen {
-			changed = true
-			removed += originalBlockingLen - len(b.Blocking)
+		if b.IsBlocking(targetID) {
+			b.RemoveBlocking(targetID)
 		}
-
-		// Remove blocked_by links
-		originalBlockedByLen := len(b.BlockedBy)
-		b.RemoveBlockedBy(targetID)
-		if len(b.BlockedBy) < originalBlockedByLen {
-			changed = true
-			removed += originalBlockedByLen - len(b.BlockedBy)
+		if b.IsBlockedBy(targetID) {
+			b.RemoveBlockedBy(targetID)
 		}
-
-		if changed {
-			if err := c.saveToDisk(b); err != nil {
-				return removed, err
-			}
+		if err := c.saveToDisk(&b); err != nil {
+			return removed, err
 		}
+		c.setBeanLocked(&b)
+		removed += n - len(b.Blocking) - len(b.BlockedBy)
 	}
-
 	return removed, nil
 }
 
@@ -374,7 +343,8 @@ func (c *Core) FixBrokenLinks() (int, error) {
 	defer c.mu.Unlock()
 
 	fixed := 0
-	for _, b := range c.beans {
+	for _, stored := range c.beans {
+		b := *stored
 		changed := false
 
 		// Fix parent link
@@ -432,9 +402,10 @@ func (c *Core) FixBrokenLinks() (int, error) {
 		}
 
 		if changed {
-			if err := c.saveToDisk(b); err != nil {
+			if err := c.saveToDisk(&b); err != nil {
 				return fixed, err
 			}
+			c.setBeanLocked(&b)
 		}
 	}
 
@@ -465,16 +436,18 @@ func (c *Core) ValidateParent(b *bean.Bean, parentID string) error {
 		return nil
 	}
 
-	validTypes := ValidParentTypes(b.Type)
-	if validTypes == nil {
-		return fmt.Errorf("%s beans cannot have a parent", b.Type)
-	}
-
 	parent, err := c.Get(parentID)
 	if err != nil {
 		return fmt.Errorf("parent bean not found: %s", parentID)
 	}
+	return validateParentType(b, parent)
+}
 
+func validateParentType(b, parent *bean.Bean) error {
+	validTypes := ValidParentTypes(b.Type)
+	if validTypes == nil {
+		return fmt.Errorf("%s beans cannot have a parent", b.Type)
+	}
 	for _, t := range validTypes {
 		if parent.Type == t {
 			return nil
@@ -589,10 +562,11 @@ func (c *Core) findActiveBlockersLocked(beanID string, seen map[string]bool) []*
 	}
 
 	// Check incoming blocking links (other beans that have this bean in their Blocking list)
-	for _, other := range c.beans {
-		for _, blocked := range other.Blocking {
-			if blocked == beanID && !isResolvedStatus(other.Status) && !seen[other.ID] {
-				seen[other.ID] = true
+	for ref := range c.incoming[beanID] {
+		if ref.kind == "blocking" && !seen[ref.id] {
+			other := c.beans[ref.id]
+			if !isResolvedStatus(other.Status) {
+				seen[ref.id] = true
 				blockers = append(blockers, other)
 			}
 		}
@@ -651,4 +625,3 @@ func (c *Core) implicitStatusLocked(beanID string) (status, fromID string) {
 
 	return result.status, result.fromID
 }
-

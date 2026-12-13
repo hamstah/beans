@@ -1,24 +1,22 @@
 ---
 # beans-b5gf
-title: Add comprehensive GraphQL resolver tests
-status: todo
+title: Cover concurrent updates and filter edge cases in core resolvers
+status: completed
 type: task
 priority: high
 created_at: 2026-03-14T15:06:19Z
-updated_at: 2026-03-14T15:06:19Z
+updated_at: 2026-12-13T00:36:48Z
 parent: beans-5txp
 ---
 
-The GraphQL resolvers are the API contract between frontend and backend, but they're essentially untested. This is the most impactful test gap in the codebase.
+Existing tests in `internal/graph/schema.resolvers_test.go` cover CRUD, relationships, cycles, filters and stale ETags. Focus additional coverage on the shared resolvers in `pkg/beangraph` (beans-rvfe).
 
-## Scope
+- [x] Round-trip a conditional update for a file whose original formatting differs from the rendered bean. The GraphQL `etag` can differ from `Core.StoredETag` even without a concurrent edit.
+- [x] Race two conditional updates using the same stored ETag. Exactly one should persist; the rejected edit must not change live state.
+- [x] Exercise combinations of relationship filters, inherited status and blocker state, including terminal ancestors.
 
-- Table-driven tests for all mutations (create, update, delete)
-- Relationship validation tests (parent type hierarchy, blocking cycles)
-- Concurrent ETag conflict scenarios
-- Subscription lifecycle tests (connect, receive, cleanup)
-- Filter/query tests for edge cases
+Subscription lifecycle and session coverage belong to beans-7u0s.
 
-## Affected Files
+## Summary of Changes
 
-- internal/graph/schema.resolvers_test.go (needs major expansion)
+GraphQL and JSON now report the original file version before normalization. Tests round-trip conditional edits, race two writers and exercise inherited status and blocker filters.

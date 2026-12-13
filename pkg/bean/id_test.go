@@ -22,6 +22,7 @@ func TestSlugify(t *testing.T) {
 		{"mixed special chars", "Hello, World! How's it going?", "hello-world-hows-it-going"},
 		{"only special chars", "!@#$%^&*()", ""},
 		{"unicode letters", "Café Résumé", "café-résumé"},
+		{"complete unicode letters at byte limit", strings.Repeat("界", 17), strings.Repeat("界", 16)},
 		{"already lowercase", "already-slugified", "already-slugified"},
 		{"all caps", "ALL CAPS", "all-caps"},
 		{"spaces and underscores mixed", "hello world_test", "hello-world-test"},
@@ -85,6 +86,13 @@ func TestParseFilename(t *testing.T) {
 					tt.filename, gotID, gotSlug, tt.expectedID, tt.expectedSlug)
 			}
 		})
+	}
+}
+
+func TestPrefixedIDWithoutSlugRoundTrip(t *testing.T) {
+	id, slug := ParseFilename(BuildFilename("team-work", ""))
+	if id != "team-work" || slug != "" {
+		t.Fatalf("got ID %q and slug %q", id, slug)
 	}
 }
 
@@ -195,8 +203,8 @@ func TestContainsBlockedWord(t *testing.T) {
 		{"ab3d", false},
 		{"z7x2", false},
 		{"safe", false},
-		{"naz1", true},  // contains "naz" substring
-		{"sass", true},  // contains "ass"
+		{"naz1", true}, // contains "naz" substring
+		{"sass", true}, // contains "ass"
 	}
 
 	for _, tt := range tests {

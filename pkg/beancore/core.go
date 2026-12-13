@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hamstah/beans/internal/search"
 	"github.com/hamstah/beans/pkg/bean"
 	"github.com/hamstah/beans/pkg/config"
-	"github.com/hamstah/beans/internal/search"
 )
 
 const BeansDir = ".beans"
@@ -48,20 +48,23 @@ type Core struct {
 	config *config.Config // project configuration
 
 	// In-memory state
-	mu             sync.RWMutex
-	beans          map[string]*bean.Bean // ID -> Bean
-	dirty          map[string]bool       // IDs of beans modified in runtime but not yet persisted to disk
-	worktreeLinks  map[string]string     // bean ID -> worktree path (beans linked to a worktree)
+	mu            sync.RWMutex
+	beans         map[string]*bean.Bean // ID -> Bean
+	mainPaths     map[string]string     // ID -> main checkout path, even when shadowed by a worktree
+	incoming      map[string]map[linkRef]int
+	outgoing      map[string][]linkRef
+	dirty         map[string]bool   // IDs of beans modified in runtime but not yet persisted to disk
+	worktreeLinks map[string]string // bean ID -> worktree path (beans linked to a worktree)
 
 	// Search index (optional, lazy-initialized)
 	searchIndex *search.Index
 
 	// File watching (optional)
-	watching          bool
-	done              chan struct{}
-	onChange          func() // callback when beans change (legacy API)
+	watching               bool
+	done                   chan struct{}
+	onChange               func()                      // callback when beans change (legacy API)
 	worktreeWatchers       map[string]*worktreeWatcher // worktree path -> watcher
-	onWorktreeBeansChanged func() // called when worktree bean files change
+	onWorktreeBeansChanged func()                      // called when worktree bean files change
 
 	// Event subscribers (for channel-based API)
 	subscribers map[uint64]*subscription
@@ -75,13 +78,16 @@ type Core struct {
 // New creates a new Core with the given root path and configuration.
 func New(root string, cfg *config.Config) *Core {
 	return &Core{
-		root:        root,
-		config:      cfg,
+		root:          root,
+		config:        cfg,
 		beans:         make(map[string]*bean.Bean),
+		mainPaths:     make(map[string]string),
+		incoming:      make(map[string]map[linkRef]int),
+		outgoing:      make(map[string][]linkRef),
 		dirty:         make(map[string]bool),
 		worktreeLinks: make(map[string]string),
-		subscribers: make(map[uint64]*subscription),
-		warnWriter:  os.Stderr,
+		subscribers:   make(map[uint64]*subscription),
+		warnWriter:    os.Stderr,
 	}
 }
 
@@ -130,8 +136,12 @@ func (c *Core) loadFromDisk() error {
 	c.migrateLegacyDirs()
 
 	// Clear existing beans and dirty state
-	c.beans = make(map[string]*bean.Bean)
-	c.dirty = make(map[string]bool)
+	clear(c.beans)
+	clear(c.dirty)
+	clear(c.mainPaths)
+	clear(c.worktreeLinks)
+	clear(c.incoming)
+	clear(c.outgoing)
 
 	// Walk the .beans directory tree, loading all .md files
 	err := filepath.WalkDir(c.root, func(path string, d os.DirEntry, err error) error {
@@ -158,7 +168,8 @@ func (c *Core) loadFromDisk() error {
 			return fmt.Errorf("loading %s: %w", path, loadErr)
 		}
 
-		c.beans[b.ID] = b
+		c.mainPaths[b.ID] = b.Path
+		c.setBeanLocked(b)
 		return nil
 	})
 	if err != nil {
@@ -186,10 +197,12 @@ func (c *Core) loadBean(path string) (*bean.Bean, error) {
 	}
 	defer f.Close()
 
-	b, err := bean.Parse(f)
+	h := fnv.New64a()
+	b, err := bean.Parse(io.TeeReader(f, h))
 	if err != nil {
 		return nil, err
 	}
+	b.SourceETag = hex.EncodeToString(h.Sum(nil))
 
 	// Set metadata from path
 	relPath, err := filepath.Rel(c.root, path)
@@ -311,20 +324,8 @@ func (c *Core) Get(id string) (*bean.Bean, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	// Try exact match
-	if b, ok := c.beans[id]; ok {
-		return b, nil
-	}
-
-	// If not found and we have a configured prefix that isn't already in the query,
-	// try with the prefix prepended (allows short IDs like "abc" to match "beans-abc")
-	if c.config != nil && c.config.Beans.Prefix != "" && !strings.HasPrefix(id, c.config.Beans.Prefix) {
-		if b, ok := c.beans[c.config.Beans.Prefix+id]; ok {
-			return b, nil
-		}
-	}
-
-	return nil, ErrNotFound
+	b, _, err := c.findBeanLocked(id)
+	return b, err
 }
 
 // NormalizeID resolves a potentially short ID to its full form.
@@ -334,21 +335,11 @@ func (c *Core) NormalizeID(id string) (string, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	// Try exact match
-	if _, ok := c.beans[id]; ok {
-		return id, true
+	_, fullID, err := c.findBeanLocked(id)
+	if err != nil {
+		return id, false
 	}
-
-	// If not found and we have a configured prefix that isn't already in the query,
-	// try with the prefix prepended (allows short IDs like "abc" to match "beans-abc")
-	if c.config != nil && c.config.Beans.Prefix != "" && !strings.HasPrefix(id, c.config.Beans.Prefix) {
-		fullID := c.config.Beans.Prefix + id
-		if _, ok := c.beans[fullID]; ok {
-			return fullID, true
-		}
-	}
-
-	return id, false
+	return fullID, true
 }
 
 // UpdateOption configures optional behavior for Create/Update operations.
@@ -357,6 +348,7 @@ type UpdateOption func(*updateOptions)
 type updateOptions struct {
 	persist      bool   // whether to write to disk (default: true)
 	worktreePath string // if set, write to this worktree's .beans/ dir instead of main
+	links        *LinkChanges
 }
 
 func defaultUpdateOptions() updateOptions {
@@ -503,6 +495,15 @@ func (c *Core) Create(b *bean.Bean, opts ...UpdateOption) error {
 		b.ID = id
 	}
 
+	if o.links != nil {
+		if _, exists := c.beans[b.ID]; exists {
+			return fmt.Errorf("bean already exists: %s", b.ID)
+		}
+		if err := c.applyLinksLocked(b, o.links); err != nil {
+			return err
+		}
+	}
+
 	// Set timestamps
 	now := time.Now().UTC().Truncate(time.Second)
 	b.CreatedAt = &now
@@ -518,8 +519,7 @@ func (c *Core) Create(b *bean.Bean, opts ...UpdateOption) error {
 		c.dirty[b.ID] = true
 	}
 
-	// Add to in-memory map
-	c.beans[b.ID] = b
+	c.setBeanLocked(b)
 
 	// Update search index if active (best-effort, don't fail create)
 	if c.searchIndex != nil {
@@ -556,15 +556,39 @@ func (c *Core) storedETagLocked(b *bean.Bean) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// Edit applies a read-modify-write operation to the latest snapshot. The callback
+// runs under the write lock; it must not call Core or mutate shared slice elements.
+func (c *Core) Edit(id string, ifMatch *string, edit func(*bean.Bean) error, opts ...UpdateOption) (*bean.Bean, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	current, _, err := c.findBeanLocked(id)
+	if err != nil {
+		return nil, err
+	}
+	// A long-lived client can have a newer disk ETag than the watcher.
+	// Never apply an edit derived from a different in-memory version.
+	if ifMatch != nil && *ifMatch != "" {
+		if version := current.ETag(); version != *ifMatch {
+			return nil, &ETagMismatchError{Provided: *ifMatch, Current: version}
+		}
+	}
+	draft := *current
+	draft.Blocking = draft.Blocking[:len(draft.Blocking):len(draft.Blocking)]
+	draft.BlockedBy = draft.BlockedBy[:len(draft.BlockedBy):len(draft.BlockedBy)]
+	draft.Tags = draft.Tags[:len(draft.Tags):len(draft.Tags)]
+	if err := edit(&draft); err != nil {
+		return nil, err
+	}
+	if err := c.updateLocked(&draft, current, ifMatch, opts...); err != nil {
+		return nil, err
+	}
+	return &draft, nil
+}
+
 // Update modifies an existing bean.
 // If ifMatch is provided, validates the current version's etag matches before updating.
 // By default, persists to disk. Use WithPersist(false) to only update runtime state.
 func (c *Core) Update(b *bean.Bean, ifMatch *string, opts ...UpdateOption) error {
-	o := defaultUpdateOptions()
-	for _, opt := range opts {
-		opt(&o)
-	}
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -572,6 +596,15 @@ func (c *Core) Update(b *bean.Bean, ifMatch *string, opts ...UpdateOption) error
 	storedBean, ok := c.beans[b.ID]
 	if !ok {
 		return ErrNotFound
+	}
+
+	return c.updateLocked(b, storedBean, ifMatch, opts...)
+}
+
+func (c *Core) updateLocked(b, storedBean *bean.Bean, ifMatch *string, opts ...UpdateOption) error {
+	o := defaultUpdateOptions()
+	for _, opt := range opts {
+		opt(&o)
 	}
 
 	// Validate etag if provided or required
@@ -584,8 +617,8 @@ func (c *Core) Update(b *bean.Bean, ifMatch *string, opts ...UpdateOption) error
 	if ifMatch != nil && *ifMatch != "" {
 		currentETag, err := c.storedETagLocked(storedBean)
 		if err != nil {
-			// Preserve the in-memory fallback for missing files.
-			currentETag = storedBean.ETag()
+			// A deleted or unreadable file must not be recreated by a stale edit.
+			return fmt.Errorf("checking stored version: %w", err)
 		}
 		if currentETag != *ifMatch {
 			return &ETagMismatchError{
@@ -595,6 +628,12 @@ func (c *Core) Update(b *bean.Bean, ifMatch *string, opts ...UpdateOption) error
 		}
 	}
 
+	if o.links != nil {
+		if err := c.applyLinksLocked(b, o.links); err != nil {
+			return err
+		}
+	}
+	b.SourceETag = ""
 	// Update timestamp
 	now := time.Now().UTC().Truncate(time.Second)
 	b.UpdatedAt = &now
@@ -623,8 +662,7 @@ func (c *Core) Update(b *bean.Bean, ifMatch *string, opts ...UpdateOption) error
 		c.dirty[b.ID] = true
 	}
 
-	// Update in-memory map
-	c.beans[b.ID] = b
+	c.setBeanLocked(b)
 
 	// Update search index if active (best-effort, don't fail update)
 	if c.searchIndex != nil {
@@ -663,7 +701,8 @@ func (c *Core) saveToDisk(b *bean.Bean) error {
 	if err := os.WriteFile(path, content, 0644); err != nil {
 		return fmt.Errorf("writing file: %w", err)
 	}
-
+	c.mainPaths[b.ID] = b.Path
+	b.SourceETag = ""
 	return nil
 }
 
@@ -697,24 +736,30 @@ func (c *Core) Delete(id string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// Find the bean by exact match
-	targetID := id
-	targetBean, ok := c.beans[id]
-
-	// If not found and we have a configured prefix, try with prefix prepended
-	if !ok && c.config != nil && c.config.Beans.Prefix != "" && !strings.HasPrefix(id, c.config.Beans.Prefix) {
-		fullID := c.config.Beans.Prefix + id
-		if b, found := c.beans[fullID]; found {
-			targetID = fullID
-			targetBean = b
-			ok = true
-		}
+	targetBean, _, err := c.findBeanLocked(id)
+	if err != nil {
+		return err
 	}
+	return c.deleteLocked(targetBean)
+}
 
-	if !ok {
-		return ErrNotFound
+// DeleteWithLinks removes references and the target without allowing another
+// relationship to be inserted between cleanup and removal.
+func (c *Core) DeleteWithLinks(id string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	b, _, err := c.findBeanLocked(id)
+	if err != nil {
+		return err
 	}
+	if _, err := c.removeLinksToLocked(b.ID); err != nil {
+		return err
+	}
+	return c.deleteLocked(b)
+}
 
+func (c *Core) deleteLocked(targetBean *bean.Bean) error {
+	targetID := targetBean.ID
 	// Remove from disk
 	path := filepath.Join(c.root, targetBean.Path)
 	if err := os.Remove(path); err != nil {
@@ -722,7 +767,10 @@ func (c *Core) Delete(id string) error {
 	}
 
 	// Remove from in-memory map
-	delete(c.beans, targetID)
+	c.removeBeanLocked(targetID)
+	delete(c.mainPaths, targetID)
+	delete(c.dirty, targetID)
+	delete(c.worktreeLinks, targetID)
 
 	// Update search index if active (best-effort, don't fail delete)
 	if c.searchIndex != nil {
@@ -770,13 +818,15 @@ func (c *Core) Archive(id string) error {
 	}
 
 	// Update bean's path in store and notify subscribers
-	targetBean.Path = newRelPath
-	c.beans[targetID] = targetBean
+	moved := *targetBean
+	moved.Path = newRelPath
+	c.beans[targetID] = &moved
+	c.mainPaths[targetID] = newRelPath
 	c.mu.Unlock()
 
 	c.fanOut([]BeanEvent{{
 		Type:   EventUpdated,
-		Bean:   targetBean,
+		Bean:   &moved,
 		BeanID: targetID,
 	}})
 
@@ -810,8 +860,10 @@ func (c *Core) Unarchive(id string) error {
 	}
 
 	// Update bean's path
-	targetBean.Path = newRelPath
-	c.beans[targetID] = targetBean
+	moved := *targetBean
+	moved.Path = newRelPath
+	c.beans[targetID] = &moved
+	c.mainPaths[targetID] = newRelPath
 
 	return nil
 }
@@ -923,10 +975,12 @@ func (c *Core) LoadAndUnarchive(id string) (*bean.Bean, error) {
 	}
 
 	// Update bean's path
-	b.Path = newRelPath
-	c.beans[targetID] = b
+	moved := *b
+	moved.Path = newRelPath
+	c.beans[targetID] = &moved
+	c.mainPaths[targetID] = newRelPath
 
-	return b, nil
+	return &moved, nil
 }
 
 // Init creates the .beans directory if it doesn't exist,

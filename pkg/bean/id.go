@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	gonanoid "github.com/matoous/go-nanoid/v2"
 )
@@ -90,7 +91,9 @@ func ParseFilename(name string) (id, slug string) {
 // BuildFilename constructs a filename from ID and optional slug.
 // Uses double-dash separator: id--slug.md
 func BuildFilename(id, slug string) string {
-	if slug == "" {
+	// Keep the separator for prefixed IDs: without it ParseFilename
+	// interprets the first hyphen as a legacy ID/slug boundary.
+	if slug == "" && !strings.Contains(id, "-") {
 		return id + ".md"
 	}
 	return id + "--" + slug + ".md"
@@ -123,7 +126,11 @@ func Slugify(title string) string {
 
 	// Truncate to reasonable length
 	if len(s) > 50 {
-		s = s[:50]
+		end := 50
+		for !utf8.RuneStart(s[end]) {
+			end--
+		}
+		s = s[:end]
 		// Don't end with a dash
 		s = strings.TrimRight(s, "-")
 	}

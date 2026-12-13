@@ -275,72 +275,61 @@ func (c *Core) handleChanges(changes map[string]fsnotify.Op) {
 
 	var events []BeanEvent
 
+	// Register rename destinations before processing removals, regardless of
+	// map iteration order. A move of the same ID is a single update.
 	for path, op := range changes {
-		filename := filepath.Base(path)
-		id, _ := bean.ParseFilename(filename)
-
-		// Handle removes/renames (file is gone)
-		if op&fsnotify.Remove != 0 || op&fsnotify.Rename != 0 {
-			// An archive or rename may already have registered a new path
-			// for this ID before the old path's removal was delivered.
-			if b, exists := c.beans[id]; exists && filepath.Join(c.root, b.Path) == filepath.Clean(path) {
-				if !c.fileExists(path) {
-					delete(c.beans, id)
-
-					// Update search index
-					if c.searchIndex != nil {
-						if err := c.searchIndex.DeleteBean(id); err != nil {
-							c.logWarn("failed to remove bean %s from search index: %v", id, err)
-						}
-					}
-
-					events = append(events, BeanEvent{
-						Type:   EventDeleted,
-						Bean:   nil,
-						BeanID: id,
-					})
-
-					// File is truly gone, skip Write/Create handling
-					continue
-				}
-			}
-			// File still exists (e.g., Remove+Write in same batch), fall through
-			// to Write/Create handler below
+		if op&(fsnotify.Create|fsnotify.Write) == 0 {
+			continue
 		}
-
-		// Handle creates/writes (file exists or was created)
-		if op&fsnotify.Create != 0 || op&fsnotify.Write != 0 {
-			newBean, err := c.loadBean(path)
-			if err != nil {
+		b, err := c.loadBean(path)
+		if err != nil {
+			if !os.IsNotExist(err) {
 				c.logWarn("failed to load bean from %s: %v", path, err)
-				continue
 			}
+			continue
+		}
 
-			_, existed := c.beans[newBean.ID]
-			c.beans[newBean.ID] = newBean
-			delete(c.dirty, newBean.ID) // Disk is now up-to-date
+		eventType := EventCreated
+		if _, existed := c.beans[b.ID]; existed {
+			eventType = EventUpdated
+		}
+		c.mainPaths[b.ID] = b.Path
+		c.setBeanLocked(b)
+		delete(c.dirty, b.ID) // Disk is now up-to-date
 
-			// Update search index
-			if c.searchIndex != nil {
-				if err := c.searchIndex.IndexBean(newBean); err != nil {
-					c.logWarn("failed to index bean %s: %v", newBean.ID, err)
-				}
-			}
-
-			if existed {
-				events = append(events, BeanEvent{
-					Type:   EventUpdated,
-					Bean:   newBean,
-					BeanID: newBean.ID,
-				})
-			} else {
-				events = append(events, BeanEvent{
-					Type:   EventCreated,
-					Bean:   newBean,
-					BeanID: newBean.ID,
-				})
+		if c.searchIndex != nil {
+			if err := c.searchIndex.IndexBean(b); err != nil {
+				c.logWarn("failed to index bean %s: %v", b.ID, err)
 			}
 		}
+		events = append(events, BeanEvent{Type: eventType, Bean: b, BeanID: b.ID})
+	}
+
+	for path, op := range changes {
+		if op&(fsnotify.Remove|fsnotify.Rename) == 0 {
+			continue
+		}
+		id, _ := bean.ParseFilename(filepath.Base(path))
+		mainPath, ok := c.mainPaths[id]
+		if !ok || filepath.Join(c.root, mainPath) != filepath.Clean(path) {
+			continue // Late removal of an old path after a rename or archive.
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			continue // Recreated in the same debounce window.
+		}
+
+		delete(c.mainPaths, id)
+		if c.dirty[id] {
+			// The runtime copy is independent of main, even if its slug matches.
+			continue
+		}
+		c.removeBeanLocked(id)
+		if c.searchIndex != nil {
+			if err := c.searchIndex.DeleteBean(id); err != nil {
+				c.logWarn("failed to remove bean %s from search index: %v", id, err)
+			}
+		}
+		events = append(events, BeanEvent{Type: EventDeleted, BeanID: id})
 	}
 
 	callback := c.onChange
@@ -353,10 +342,4 @@ func (c *Core) handleChanges(changes map[string]fsnotify.Op) {
 	if callback != nil {
 		callback()
 	}
-}
-
-// fileExists checks if a file exists at the given path.
-func (c *Core) fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }

@@ -38,5 +38,6 @@ func (c *Core) RestoreArchive(id, originalPath, ifMatch string) error {
 	restored := *b
 	restored.Path = originalPath
 	c.beans[id] = &restored
+	c.mainPaths[id] = originalPath
 	return nil
 }
